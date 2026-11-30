@@ -125,3 +125,65 @@ internal object RemoteApi {
         System.currentTimeMillis()
     }
 }
+
+
+internal object RemoteSessionStore {
+    private const val ALIAS = "berezhny_dialog_room_token"
+
+    private fun secretKey(): javax.crypto.SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(ALIAS, null) as? javax.crypto.SecretKey
+        if (existing != null) return existing
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    fun save(prefs: android.content.SharedPreferences, session: RemoteSession) {
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(session.token.toByteArray(Charsets.UTF_8))
+        prefs.edit()
+            .putString("remote_url", session.baseUrl)
+            .putString("remote_room", session.roomId)
+            .putString("remote_member", session.memberId)
+            .putString("remote_name", session.displayName)
+            .putString("remote_role", session.role)
+            .putString("remote_invite", session.inviteCode)
+            .putString("remote_iv", android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP))
+            .putString("remote_cipher", android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP))
+            .apply()
+    }
+
+    fun load(prefs: android.content.SharedPreferences): RemoteSession? = try {
+        val url = prefs.getString("remote_url", null) ?: return null
+        val room = prefs.getString("remote_room", null) ?: return null
+        val member = prefs.getString("remote_member", null) ?: return null
+        val iv = android.util.Base64.decode(prefs.getString("remote_iv", null), android.util.Base64.NO_WRAP)
+        val data = android.util.Base64.decode(prefs.getString("remote_cipher", null), android.util.Base64.NO_WRAP)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey(),
+            javax.crypto.spec.GCMParameterSpec(128, iv))
+        val token = String(cipher.doFinal(data), Charsets.UTF_8)
+        RemoteSession(url, room, member, prefs.getString("remote_name", "") ?: "",
+            token, prefs.getString("remote_role", "guest") ?: "guest",
+            prefs.getString("remote_invite", "") ?: "")
+    } catch (_: Exception) {
+        null
+    }
+
+    fun clear(prefs: android.content.SharedPreferences) {
+        prefs.edit().remove("remote_url").remove("remote_room").remove("remote_member")
+            .remove("remote_name").remove("remote_role").remove("remote_invite")
+            .remove("remote_iv").remove("remote_cipher").apply()
+    }
+}
