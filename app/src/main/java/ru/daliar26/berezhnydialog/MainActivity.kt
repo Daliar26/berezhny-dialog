@@ -3,6 +3,10 @@ package ru.daliar26.berezhnydialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -25,7 +29,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private data class Msg(val id:String,val author:String,val text:String,val time:Long)
+private data class Msg(val id:String,val author:String,val text:String,val time:Long,val memberId:String="")
 internal data class Report(val summary:String,val topic:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
 private enum class Page { CHAT, REPORT, SETTINGS }
 private val green=Color(0xFF315D50)
@@ -39,6 +43,12 @@ class MainActivity:ComponentActivity(){
 @Composable private fun MainApp(){
  val ctx= LocalContext.current
  val prefs=remember{ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE)}
+ var apiUrl by remember{mutableStateOf(prefs.getString("api_url","")?:"")}
+ var inviteInput by remember{mutableStateOf("")}
+ var remoteStatus by remember{mutableStateOf("Удалённая беседа не подключена")}
+ var remoteBusy by remember{mutableStateOf(false)}
+ var remoteSession by remember{mutableStateOf(RemoteSessionStore.load(prefs))}
+ val scope=rememberCoroutineScope()
  val messages=remember{mutableStateListOf<Msg>().apply{addAll(load(ctx))}}
  var first by remember{mutableStateOf(prefs.getString("name1","Участник 1")?:"Участник 1")}
  var second by remember{mutableStateOf(prefs.getString("name2","Участник 2")?:"Участник 2")}
@@ -52,6 +62,20 @@ class MainActivity:ComponentActivity(){
  var editText by remember{mutableStateOf("")}
  var clearConfirm by remember{mutableStateOf(false)}
  fun save(){persist(ctx,messages)}
+ LaunchedEffect(remoteSession?.roomId){
+  val active=remoteSession
+  if(active!=null){
+   while(true){
+    try{
+     val serverMessages=withContext(Dispatchers.IO){RemoteApi.loadMessages(active)}
+     messages.clear()
+     messages.addAll(serverMessages.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)})
+     save();remoteStatus="Связь активна · синхронизация включена"
+    }catch(e:Exception){remoteStatus=e.message?:"Нет связи с сервером"}
+    delay(3000)
+   }
+  }
+ }
  MaterialTheme(colorScheme=lightColorScheme(primary=green,secondary=Color(0xFFB77D62),background=Color(0xFFF6F5F0),surface=Color.White)){
   Scaffold(containerColor=Color(0xFFF6F5F0),
    topBar={Column(Modifier.padding(horizontal=20.dp,vertical=14.dp)){
@@ -88,8 +112,14 @@ class MainActivity:ComponentActivity(){
           Text(m.text,fontSize=15.sp,color=Color(0xFF26332F))
           Row(verticalAlignment=Alignment.CenterVertically){
            Text(SimpleDateFormat("dd.MM · HH:mm",Locale.getDefault()).format(Date(m.time)),color=muted,fontSize=10.sp,modifier=Modifier.weight(1f))
-           TextButton(onClick={editing=m;editText=m.text},contentPadding=PaddingValues(horizontal=4.dp)){Text("Изменить",fontSize=11.sp)}
-           TextButton(onClick={messages.remove(m);save();report=null},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=11.sp,color=Color(0xFF9B5147))}
+           if(remoteSession==null || m.memberId==remoteSession?.memberId){
+            TextButton(onClick={editing=m;editText=m.text},contentPadding=PaddingValues(horizontal=4.dp)){Text("Изменить",fontSize=11.sp)}
+            TextButton(onClick={
+             val active=remoteSession
+             if(active==null){messages.remove(m);save();report=null}
+             else scope.launch{try{withContext(Dispatchers.IO){RemoteApi.deleteMessage(active,m.id)};messages.remove(m);save();report=null}catch(e:Exception){remoteStatus=e.message?:"Не удалось удалить сообщение"}}
+            },contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=11.sp,color=Color(0xFF9B5147))}
+           }
           }
          }
         }
@@ -117,8 +147,12 @@ class MainActivity:ComponentActivity(){
      }
      Text(if(prepared)"Формулировка подтверждена" else "Сначала подготовьте и подтвердите текст",color=muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
      Button(onClick={
-      if(draft.isNotBlank()&&prepared){messages.add(Msg(UUID.randomUUID().toString(),speaker,draft.trim(),System.currentTimeMillis()));save();draft="";suggestion=null;prepared=false;report=null}
-     },enabled=draft.isNotBlank()&&prepared,modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=8.dp)){Text("Добавить в диалог")}
+      if(draft.isNotBlank()&&prepared){
+       val textToSend=draft.trim();val active=remoteSession
+       if(active==null){messages.add(Msg(UUID.randomUUID().toString(),speaker,textToSend,System.currentTimeMillis()));save();draft="";suggestion=null;prepared=false;report=null}
+       else scope.launch{remoteBusy=true;try{val sent=withContext(Dispatchers.IO){RemoteApi.sendMessage(active,textToSend)};messages.add(Msg(sent.id,sent.author,sent.body,sent.createdAt,sent.memberId));save();draft="";suggestion=null;prepared=false;report=null;remoteStatus="Сообщение отправлено"}catch(e:Exception){remoteStatus=e.message?:"Не удалось отправить сообщение"}finally{remoteBusy=false}}
+      }
+     },enabled=draft.isNotBlank()&&prepared&&!remoteBusy,modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=8.dp)){Text(if(remoteBusy)"Подождите…" else "Добавить в диалог")}
     }
     Page.REPORT -> {
      val r=report?:Engine.analyze(messages.map{it.author to it.text})
@@ -145,7 +179,21 @@ class MainActivity:ComponentActivity(){
       save();page=Page.CHAT
      },Modifier.fillMaxWidth()){Text("Сохранить имена")}
      Divider()
-     Text("История хранится только на этом устройстве. Приложение не отправляет переписку на сервер.",color=muted,fontSize=14.sp)
+     Text("Удалённая беседа",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
+     Text("Два телефона подключаются к одной комнате. Код приглашения передавайте только второму участнику.",color=muted,fontSize=13.sp)
+     OutlinedTextField(apiUrl,{apiUrl=it.take(240);prefs.edit().putString("api_url",apiUrl).apply()},Modifier.fillMaxWidth(),label={Text("HTTPS-адрес сервера")},singleLine=true,placeholder={Text("https://ваш-сервис.onrender.com")})
+     Text(remoteStatus,color=muted,fontSize=12.sp)
+     Button(enabled=!remoteBusy&&apiUrl.startsWith("https://"),onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.createRoom(apiUrl,first)};remoteSession=s;RemoteSessionStore.save(prefs,s);inviteInput=s.inviteCode;remoteStatus="Комната создана. Передайте код второму участнику.";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось создать комнату"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Создать комнату и пригласить")}
+     OutlinedTextField(inviteInput,{inviteInput=it.uppercase().filter{ch->ch.isLetterOrDigit()}.take(8)},Modifier.fillMaxWidth(),label={Text("Код приглашения")},singleLine=true)
+     Button(enabled=!remoteBusy&&apiUrl.startsWith("https://")&&inviteInput.length==8,onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.joinRoom(apiUrl,inviteInput,second)};remoteSession=s;RemoteSessionStore.save(prefs,s);remoteStatus="Вы подключились к общей беседе";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось подключиться"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Подключиться по коду")}
+     if(remoteSession!=null){
+      Text("Комната подключена · ${remoteSession?.displayName}",color=green,fontSize=13.sp)
+      if(remoteSession?.inviteCode?.isNotBlank()==true){Text("Код приглашения: ${remoteSession?.inviteCode}",fontWeight=FontWeight.Bold,color=green)}
+      OutlinedButton(onClick={val s=remoteSession!!;val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,"Приглашение в Бережный диалог");putExtra(Intent.EXTRA_TEXT,"Бережный диалог\nСервер: ${s.baseUrl}\nКод комнаты: ${s.inviteCode}\nОткройте приложение на втором телефоне и введите адрес сервера и код.")};ctx.startActivity(Intent.createChooser(send,"Отправить приглашение"))},modifier=Modifier.fillMaxWidth()){Text("Поделиться приглашением")}
+      OutlinedButton(onClick={RemoteSessionStore.clear(prefs);remoteSession=null;remoteStatus="Удалённая беседа отключена"},modifier=Modifier.fillMaxWidth()){Text("Отключить комнату")}
+     }
+     Divider()
+     Text("Без комнаты переписка остаётся только на этом устройстве. При подключении сообщения комнаты синхронизируются между двумя телефонами.",color=muted,fontSize=13.sp)
      OutlinedButton(onClick={
       val body=messages.joinToString("\n\n"){it.author+": "+it.text}
       val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,"Бережный диалог");putExtra(Intent.EXTRA_TEXT,body)}
@@ -159,7 +207,7 @@ class MainActivity:ComponentActivity(){
  }
  editing?.let{target->
   AlertDialog(onDismissRequest={editing=null},title={Text("Изменить сообщение")},text={OutlinedTextField(editText,{editText=it.take(5000)},minLines=3,maxLines=8)},
-   confirmButton={TextButton(enabled=editText.isNotBlank(),onClick={val i=messages.indexOfFirst{it.id==target.id};if(i>=0)messages[i]=target.copy(text=editText.trim());save();report=null;editing=null}){Text("Сохранить")}},
+   confirmButton={TextButton(enabled=editText.isNotBlank(),onClick={val active=remoteSession;val newText=editText.trim();scope.launch{try{if(active!=null)withContext(Dispatchers.IO){RemoteApi.editMessage(active,target.id,newText)};val i=messages.indexOfFirst{it.id==target.id};if(i>=0)messages[i]=target.copy(text=newText);save();report=null;editing=null}catch(e:Exception){remoteStatus=e.message?:"Не удалось изменить сообщение"}}}){Text("Сохранить")}},
    dismissButton={TextButton(onClick={editing=null}){Text("Отмена")}})
  }
  if(clearConfirm)AlertDialog(onDismissRequest={clearConfirm=false},title={Text("Удалить историю?")},text={Text("Все сообщения будут удалены с этого устройства. Это действие нельзя отменить.")},
@@ -224,9 +272,9 @@ internal object Engine{
 
 private fun load(ctx:Context):List<Msg> = try {
  val a=JSONArray(ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).getString("messages","[]")?:"[]")
- (0 until a.length()).map{i->val x=a.getJSONObject(i);Msg(x.optString("id",UUID.randomUUID().toString()),x.optString("author"),x.optString("text"),x.optLong("time"))}
+ (0 until a.length()).map{i->val x=a.getJSONObject(i);Msg(x.optString("id",UUID.randomUUID().toString()),x.optString("author"),x.optString("text"),x.optLong("time"),x.optString("memberId"))}
 }catch(_:Exception){emptyList()}
 private fun persist(ctx:Context,messages:List<Msg>){
- val a=JSONArray();messages.forEach{a.put(JSONObject().put("id",it.id).put("author",it.author).put("text",it.text).put("time",it.time))}
+ val a=JSONArray();messages.forEach{a.put(JSONObject().put("id",it.id).put("author",it.author).put("text",it.text).put("time",it.time).put("memberId",it.memberId))}
  ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).edit().putString("messages",a.toString()).apply()
 }
