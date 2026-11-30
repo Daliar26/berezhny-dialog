@@ -148,8 +148,16 @@ internal object LocalRoomServer {
             }
             requireNotNull(self) { "Доступ к комнате не подтверждён." }
             val messages = JSONArray(p.getString("messages", "[]"))
-            if (method == "GET") return 200 to JSONObject().put("messages", messages)
-                .put("participants", members).put("self_member_id", self!!.getString("id"))
+            if (method == "GET") {
+                val publicMembers = JSONArray()
+                for (i in 0 until members.length()) {
+                    val m = members.getJSONObject(i)
+                    publicMembers.put(JSONObject().put("id", m.optString("id"))
+                        .put("display_name", m.optString("name")).put("role", m.optString("role")))
+                }
+                return 200 to JSONObject().put("messages", messages)
+                    .put("participants", publicMembers).put("self_member_id", self!!.getString("id"))
+            }
             if (method == "POST") {
                 val text = body.optString("body").trim()
                 require(text.isNotBlank() && text.length <= 5000) { "Сообщение должно содержать от 1 до 5000 символов." }
