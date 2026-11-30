@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -197,7 +198,7 @@ class MainActivity:ComponentActivity(){
       item{Text("Это не диагноз и не определение виноватого. Алгоритм видит только слова и может ошибаться. Оставьте только те выводы, которые действительно подходят участникам.",color=muted,fontSize=12.sp,modifier=Modifier.padding(bottom=18.dp))}
      }
     }
-    Page.SETTINGS -> Column(Modifier.fillMaxSize().padding(pad).padding(20.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
+    Page.SETTINGS -> Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
      Text("Участники",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
      OutlinedTextField(first,{first=it.take(30)},Modifier.fillMaxWidth(),label={Text("Имя участника 1")},singleLine=true)
      OutlinedTextField(second,{second=it.take(30)},Modifier.fillMaxWidth(),label={Text("Имя участника 2")},singleLine=true)
