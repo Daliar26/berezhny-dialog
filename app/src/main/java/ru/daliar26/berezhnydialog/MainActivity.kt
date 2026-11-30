@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
@@ -43,6 +44,10 @@ class MainActivity:ComponentActivity(){
 @Composable private fun MainApp(){
  val ctx= LocalContext.current
  val prefs=remember{ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE)}
+ var aiKey by remember{mutableStateOf(AiKeyStore.load(prefs))}
+ var aiConsent by remember{mutableStateOf(false)}
+ var aiResult by remember{mutableStateOf<String?>(null)}
+ var aiBusy by remember{mutableStateOf(false)}
  var apiUrl by remember{mutableStateOf(prefs.getString("api_url","")?:"")}
  var inviteInput by remember{mutableStateOf("")}
  var remoteStatus by remember{mutableStateOf("Удалённая беседа не подключена")}
@@ -163,6 +168,20 @@ class MainActivity:ComponentActivity(){
      LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=16.dp)){
       item{Text("Итоги разговора",fontSize=22.sp,fontWeight=FontWeight.Bold,color=green);Text(messages.size.toString()+" сообщений · локальный анализ",color=muted,fontSize=12.sp)}
       item{ReportCard("Общая картина",r.summary)}
+      item{
+       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Button(enabled=!aiBusy&&aiKey.isNotBlank()&&aiConsent&&messages.isNotEmpty(),onClick={
+         aiBusy=true;aiResult=null
+         scope.launch{try{aiResult=withContext(Dispatchers.IO){AiCoach.analyze(aiKey,messages.map{it.author to it.text})}}catch(e:Exception){aiResult=e.message?:"Не удалось получить ответ ИИ"}finally{aiBusy=false}}
+        },modifier=Modifier.fillMaxWidth()){Text(if(aiBusy)"ИИ анализирует диалог…" else "Получить анализ ИИ")}
+        Text("ИИ работает через интернет. Текст переписки будет отправлен в OpenAI только после вашего согласия.",fontSize=11.sp,color=muted)
+        Row(verticalAlignment=Alignment.CenterVertically){
+         Checkbox(checked=aiConsent,onCheckedChange={aiConsent=it})
+         Text("Разрешаю отправить переписку для анализа",fontSize=12.sp,color=muted)
+        }
+        aiResult?.let{ReportCard("Ответ ИИ",it)}
+       }
+      }
       item{ReportCard("Что заметно в формулировках",r.patterns.ifEmpty{listOf("Недостаточно данных для наблюдений по тексту.")}.joinToString("\n\n"))}
       item{ReportCard("Возможная тема конфликта",r.topic)}
       item{ReportCard("Возможные потребности",r.needs.joinToString("\n\n"))}
@@ -185,11 +204,15 @@ class MainActivity:ComponentActivity(){
      Divider()
      Text("Удалённая беседа",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
      Text("Два телефона подключаются к одной комнате. Код приглашения передавайте только второму участнику.",color=muted,fontSize=13.sp)
-     OutlinedTextField(apiUrl,{value->val normalized=value.take(240);apiUrl=normalized;prefs.edit().putString("api_url",normalized).apply()},Modifier.fillMaxWidth(),label={Text("HTTPS-адрес сервера")},singleLine=true,placeholder={Text("https://ваш-сервис.onrender.com")})
+     OutlinedButton(onClick={
+      try{val address=LocalRoomServer.start(ctx);apiUrl=address;prefs.edit().putString("api_url",address).apply();remoteStatus="Локальный сервер запущен. Не закрывайте приложение-хозяин."}
+      catch(e:Exception){remoteStatus=e.message?:"Не удалось запустить локальный сервер"}
+     },modifier=Modifier.fillMaxWidth()){Text(if(LocalRoomServer.isRunning())"Локальный сервер запущен" else "Запустить сервер на этом телефоне")}
+     OutlinedTextField(apiUrl,{value->val normalized=value.take(240);apiUrl=normalized;prefs.edit().putString("api_url",normalized).apply()},Modifier.fillMaxWidth(),label={Text("Адрес телефона-хозяина в Wi-Fi")},singleLine=true,placeholder={Text("http://192.168.1.20:8765")})
      Text(remoteStatus,color=muted,fontSize=12.sp)
-     Button(enabled=!remoteBusy&&apiUrl.startsWith("https://"),onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.createRoom(apiUrl,first)};remoteSession=s;RemoteSessionStore.save(prefs,s);inviteInput=s.inviteCode;remoteStatus="Комната создана. Передайте код второму участнику.";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось создать комнату"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Создать комнату и пригласить")}
+     Button(enabled=!remoteBusy&&(apiUrl.startsWith("https://")||apiUrl.startsWith("http://")),onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.createRoom(apiUrl,first)};remoteSession=s;RemoteSessionStore.save(prefs,s);inviteInput=s.inviteCode;remoteStatus="Комната создана. Передайте код второму участнику.";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось создать комнату"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Создать комнату и пригласить")}
      OutlinedTextField(inviteInput,{inviteInput=it.uppercase().filter{ch->ch.isLetterOrDigit()}.take(8)},Modifier.fillMaxWidth(),label={Text("Код приглашения")},singleLine=true)
-     Button(enabled=!remoteBusy&&apiUrl.startsWith("https://")&&inviteInput.length==8,onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.joinRoom(apiUrl,inviteInput,second)};remoteSession=s;RemoteSessionStore.save(prefs,s);remoteStatus="Вы подключились к общей беседе";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось подключиться"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Подключиться по коду")}
+     Button(enabled=!remoteBusy&&(apiUrl.startsWith("https://")||apiUrl.startsWith("http://"))&&inviteInput.length==8,onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.joinRoom(apiUrl,inviteInput,second)};remoteSession=s;RemoteSessionStore.save(prefs,s);remoteStatus="Вы подключились к общей беседе";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось подключиться"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Подключиться по коду")}
      if(remoteSession!=null){
       Text("Комната подключена · ${remoteSession?.displayName}",color=green,fontSize=13.sp)
       if(remoteSession?.inviteCode?.isNotBlank()==true){Text("Код приглашения: ${remoteSession?.inviteCode}",fontWeight=FontWeight.Bold,color=green)}
