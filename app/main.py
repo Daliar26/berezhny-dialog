@@ -92,6 +92,9 @@ class Handler(BaseHTTPRequestHandler):
             elif re.fullmatch(r"/api/rooms/[0-9a-fA-F-]{36}/messages", path):
                 message = room_storage.add_message(path.split("/")[3], self._bearer(), data.get("body", ""))
                 self._json(201, {"message": message})
+            elif re.fullmatch(r"/api/messages/[0-9a-fA-F-]{36}/edit", path):
+                result = room_storage.edit_message(path.split("/")[3], self._bearer(), data.get("body", ""))
+                self._json(200, result)
             elif path == "/api/messages" and not os.environ.get("DATABASE_URL"):
                 self._json(201, {"message": storage.add_message(data.get("participant", ""), data.get("body", ""))})
             elif path == "/api/rewrite":
