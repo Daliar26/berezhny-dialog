@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: berezhny-dialog-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.main
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        sync: false
