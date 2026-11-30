@@ -26,7 +26,7 @@ import java.util.Locale
 import java.util.UUID
 
 private data class Msg(val id:String,val author:String,val text:String,val time:Long)
-private data class Report(val summary:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
+internal data class Report(val summary:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
 private enum class Page { CHAT, REPORT, SETTINGS }
 private val green=Color(0xFF315D50)
 private val muted=Color(0xFF68746E)
@@ -171,7 +171,7 @@ class MainActivity:ComponentActivity(){
  }}
 }
 
-private object Engine{
+internal object Engine{
  fun rewrite(input:String):String{
   var s=input.trim()
   val rules=listOf(
