@@ -90,10 +90,14 @@ class MainActivity:ComponentActivity(){
   ){ pad ->
    when(page){
     Page.CHAT -> Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
-     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-      Text("Говорит:",fontSize=13.sp,color=muted)
-      FilterChip(speaker==first,{speaker=first;prepared=false;suggestion=null},label={Text(first,maxLines=1)})
-      FilterChip(speaker==second,{speaker=second;prepared=false;suggestion=null},label={Text(second,maxLines=1)})
+     if(remoteSession==null){
+      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+       Text("Говорит:",fontSize=13.sp,color=muted)
+       FilterChip(speaker==first,{speaker=first;prepared=false;suggestion=null},label={Text(first,maxLines=1)})
+       FilterChip(speaker==second,{speaker=second;prepared=false;suggestion=null},label={Text(second,maxLines=1)})
+      }
+     }else{
+      Text("Вы пишете как ${remoteSession?.displayName}",fontSize=13.sp,color=muted)
      }
      LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=12.dp)){
       if(messages.isEmpty())item{
@@ -105,9 +109,9 @@ class MainActivity:ComponentActivity(){
        }
       }
       items(messages,key={it.id}){m->
-       Column(Modifier.fillMaxWidth(),horizontalAlignment=if(m.author==speaker)Alignment.End else Alignment.Start){
+       Column(Modifier.fillMaxWidth(),horizontalAlignment=if(m.author==(remoteSession?.displayName?:speaker))Alignment.End else Alignment.Start){
         Text(m.author,color=muted,fontSize=11.sp,modifier=Modifier.padding(horizontal=5.dp))
-        Card(colors=CardDefaults.cardColors(containerColor=if(m.author==speaker)Color(0xFFE2EEE8) else Color.White),shape=RoundedCornerShape(16.dp),modifier=Modifier.widthIn(max=340.dp)){
+        Card(colors=CardDefaults.cardColors(containerColor=if(m.author==(remoteSession?.displayName?:speaker))Color(0xFFE2EEE8) else Color.White),shape=RoundedCornerShape(16.dp),modifier=Modifier.widthIn(max=340.dp)){
          Column(Modifier.padding(12.dp)){
           Text(m.text,fontSize=15.sp,color=Color(0xFF26332F))
           Row(verticalAlignment=Alignment.CenterVertically){
@@ -199,7 +203,7 @@ class MainActivity:ComponentActivity(){
       val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,"Бережный диалог");putExtra(Intent.EXTRA_TEXT,body)}
       ctx.startActivity(Intent.createChooser(send,"Поделиться диалогом"))
      },enabled=messages.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Экспортировать переписку")}
-     OutlinedButton(onClick={clearConfirm=true},enabled=messages.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFF9B5147))){Text("Удалить всю историю")}
+     OutlinedButton(onClick={clearConfirm=true},enabled=messages.isNotEmpty()&&remoteSession==null,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFF9B5147))){Text(if(remoteSession==null)"Удалить всю историю" else "Удаление общей истории недоступно здесь") }
      Text("Анализ ориентировочный и не является психологической диагностикой.",color=muted,fontSize=12.sp)
     }
    }
