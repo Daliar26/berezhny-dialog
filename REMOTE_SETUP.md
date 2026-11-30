@@ -52,5 +52,5 @@ Render Free может останавливать сервис после 15 м�
 - `POST /api/rooms/join` — присоединиться по коду (ограничение частоты попыток).
 - `GET /api/rooms/{room_id}/messages` — получить сообщения.
 - `POST /api/rooms/{room_id}/messages` — добавить сообщение.
-- `PATCH /api/messages/{message_id}` — изменить своё сообщение.
+- `POST /api/messages/{message_id}/edit` — изменить своё сообщение.
 - `DELETE /api/messages/{message_id}` — удалить своё сообщение.
