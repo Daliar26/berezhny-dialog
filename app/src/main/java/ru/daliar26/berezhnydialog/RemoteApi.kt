@@ -164,21 +164,23 @@ internal object RemoteSessionStore {
             .apply()
     }
 
-    fun load(prefs: android.content.SharedPreferences): RemoteSession? = try {
-        val url = prefs.getString("remote_url", null) ?: return null
-        val room = prefs.getString("remote_room", null) ?: return null
-        val member = prefs.getString("remote_member", null) ?: return null
-        val iv = android.util.Base64.decode(prefs.getString("remote_iv", null), android.util.Base64.NO_WRAP)
-        val data = android.util.Base64.decode(prefs.getString("remote_cipher", null), android.util.Base64.NO_WRAP)
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey(),
-            javax.crypto.spec.GCMParameterSpec(128, iv))
-        val token = String(cipher.doFinal(data), Charsets.UTF_8)
-        RemoteSession(url, room, member, prefs.getString("remote_name", "") ?: "",
-            token, prefs.getString("remote_role", "guest") ?: "guest",
-            prefs.getString("remote_invite", "") ?: "")
-    } catch (_: Exception) {
-        null
+    fun load(prefs: android.content.SharedPreferences): RemoteSession? {
+        return try {
+            val url = prefs.getString("remote_url", null) ?: return null
+            val room = prefs.getString("remote_room", null) ?: return null
+            val member = prefs.getString("remote_member", null) ?: return null
+            val iv = android.util.Base64.decode(prefs.getString("remote_iv", null), android.util.Base64.NO_WRAP)
+            val data = android.util.Base64.decode(prefs.getString("remote_cipher", null), android.util.Base64.NO_WRAP)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secretKey(),
+                javax.crypto.spec.GCMParameterSpec(128, iv))
+            val token = String(cipher.doFinal(data), Charsets.UTF_8)
+            RemoteSession(url, room, member, prefs.getString("remote_name", "") ?: "",
+                token, prefs.getString("remote_role", "guest") ?: "guest",
+                prefs.getString("remote_invite", "") ?: "")
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun clear(prefs: android.content.SharedPreferences) {
