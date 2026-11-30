@@ -27,8 +27,14 @@ internal data class RemoteMessage(
 internal object RemoteApi {
     private fun normalize(value: String): String {
         val base = value.trim().trimEnd('/')
-        require(base.startsWith("https://", ignoreCase = true)) {
-            "Адрес сервера должен начинаться с https://"
+        val secure = base.startsWith("https://", ignoreCase = true)
+        val localHttp = base.startsWith("http://", ignoreCase = true) && try {
+            val host = URL(base).host
+            val address = java.net.InetAddress.getByName(host)
+            address.isLoopbackAddress || address.isSiteLocalAddress || host == "localhost"
+        } catch (_: Exception) { false }
+        require(secure || localHttp) {
+            "Для локальной комнаты укажите адрес телефона-хозяина в Wi-Fi, например http://192.168.1.20:8765"
         }
         require(base.length <= 240) { "Слишком длинный адрес сервера." }
         return base
