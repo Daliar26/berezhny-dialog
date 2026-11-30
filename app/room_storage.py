@@ -126,13 +126,13 @@ def list_messages(room_id, token):
         rows = conn.execute("""
           SELECT m.id,m.body,m.created_at,m.updated_at,u.id AS member_id,u.display_name AS author
           FROM dialog_messages m JOIN dialog_members u ON u.id=m.member_id
-          WHERE m.room_id=%s ORDER BY m.created_at,m.id LIMIT 500
+          WHERE m.room_id=%s ORDER BY m.created_at DESC,m.id DESC LIMIT 500
         """, (room_id,)).fetchall()
         participants = conn.execute(
             "SELECT id,display_name,role FROM dialog_members WHERE room_id=%s ORDER BY created_at",
             (room_id,),
         ).fetchall()
-    return {"messages": [_message_json(row) for row in rows],
+    return {"messages": [_message_json(row) for row in reversed(rows)],
             "participants": [dict(p) | {"id": str(p["id"])} for p in participants],
             "self_member_id": str(member["id"])}
 
