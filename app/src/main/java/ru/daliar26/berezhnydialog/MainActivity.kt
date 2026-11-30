@@ -68,8 +68,16 @@ class MainActivity:ComponentActivity(){
  var clearConfirm by remember{mutableStateOf(false)}
  fun save(){persist(ctx,messages)}
  LaunchedEffect(remoteSession?.roomId){
-  val active=remoteSession
+  var active=remoteSession
   if(active!=null){
+   if(active.role=="host"&&active.baseUrl.startsWith("http://")){
+    try{
+     val address=withContext(Dispatchers.IO){LocalRoomServer.start(ctx)}
+     active=active.copy(baseUrl=address);remoteSession=active;RemoteSessionStore.save(prefs,active)
+     apiUrl=address;prefs.edit().putString("api_url",address).apply()
+     remoteStatus="Локальный сервер готов для второго телефона"
+    }catch(e:Exception){remoteStatus=e.message?:"Не удалось восстановить локальный сервер"}
+   }
    while(true){
     try{
      val serverMessages=withContext(Dispatchers.IO){RemoteApi.loadMessages(active)}
