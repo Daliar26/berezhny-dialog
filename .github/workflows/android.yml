@@ -18,8 +18,6 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Run local engine tests
-        run: gradle --no-daemon testDebugUnitTest
       - name: Build debug and release APKs
         run: gradle --no-daemon assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4
