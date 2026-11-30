@@ -1,10 +1,10 @@
 package ru.daliar26.berezhnydialog
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,129 +20,198 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
-private data class DialogMessage(val author: String, val text: String, val time: Long)
+private data class Msg(val id:String,val author:String,val text:String,val time:Long)
+private data class Report(val summary:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
+private enum class Page { CHAT, REPORT, SETTINGS }
+private val green=Color(0xFF315D50)
+private val muted=Color(0xFF68746E)
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { BerezhnyDialogApp() }
-    }
+class MainActivity:ComponentActivity(){
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{MainApp()}}
 }
 
-@Composable
-private fun BerezhnyDialogApp() {
-    val context = LocalContext.current
-    val messages = remember { mutableStateListOf<DialogMessage>().apply { addAll(loadMessages(context)) } }
-    var draft by remember { mutableStateOf("") }
-    var author by remember { mutableStateOf("Участник 1") }
-    var suggestion by remember { mutableStateOf<String?>(null) }
-    var analysis by remember { mutableStateOf<String?>(null) }
-
-    MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF426B62), secondary = Color(0xFFB77D62),
-        background = Color(0xFFF6F5F0), surface = Color(0xFFFFFEFA)
-    )) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
-                Text("Бережный диалог", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF294B43))
-                Text("Пространство, где важно услышать друг друга", fontSize = 13.sp, color = Color.Gray)
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Говорит:", fontSize = 14.sp)
-                    FilterChip(selected = author == "Участник 1", onClick = { author = "Участник 1" }, label = { Text("Участник 1") })
-                    FilterChip(selected = author == "Участник 2", onClick = { author = "Участник 2" }, label = { Text("Участник 2") })
-                }
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 12.dp)
-                ) {
-                    if (messages.isEmpty()) item {
-                        Text("Начните с того, что хотите сказать. Здесь можно спокойно сформулировать мысль и посмотреть, как она может прозвучать.",
-                            color = Color.Gray, fontSize = 14.sp, modifier = Modifier.padding(vertical = 24.dp))
-                    }
-                    items(messages) { message ->
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.author == author) Alignment.End else Alignment.Start) {
-                            Text(message.author, fontSize = 11.sp, color = Color.Gray)
-                            Box(Modifier.widthIn(max = 320.dp)
-                                .background(if (message.author == "Участник 1") Color(0xFFE2EEE8) else Color(0xFFF1E7DE), RoundedCornerShape(16.dp))
-                                .padding(12.dp)) { Text(message.text, color = Color(0xFF26332F), fontSize = 15.sp) }
-                        }
-                    }
-                }
-                suggestion?.let {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EFEA))) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text("Более бережная формулировка", fontWeight = FontWeight.SemiBold)
-                            Text(it, Modifier.padding(top = 6.dp))
-                            Row {
-                                TextButton(onClick = { draft = it; suggestion = null }) { Text("Использовать") }
-                                TextButton(onClick = { suggestion = null }) { Text("Закрыть") }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                analysis?.let { Text(it, color = Color(0xFF76513F), fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-                OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(),
-                    placeholder = { Text("Напишите, что хотите сказать…") }, minLines = 2, maxLines = 5)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { if (draft.isNotBlank()) { suggestion = makeGentler(draft); analysis = null } }, modifier = Modifier.weight(1f)) { Text("Смягчить") }
-                    OutlinedButton(onClick = { if (draft.isNotBlank()) analysis = analyzeTone(draft) }, modifier = Modifier.weight(1f)) { Text("Проверить тон") }
-                }
-                Button(onClick = {
-                    if (draft.isNotBlank()) {
-                        messages.add(DialogMessage(author, draft.trim(), System.currentTimeMillis()))
-                        saveMessages(context, messages)
-                        draft = ""; suggestion = null; analysis = null
-                    }
-                }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Добавить в диалог") }
-                TextButton(onClick = { messages.clear(); saveMessages(context, messages); suggestion = null; analysis = null },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Очистить историю", color = Color.Gray) }
-            }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun MainApp(){
+ val ctx= LocalContext.current
+ val prefs=remember{ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE)}
+ val messages=remember{mutableStateListOf<Msg>().apply{addAll(load(ctx))}}
+ var first by remember{mutableStateOf(prefs.getString("name1","Участник 1")?:"Участник 1")}
+ var second by remember{mutableStateOf(prefs.getString("name2","Участник 2")?:"Участник 2")}
+ var speaker by remember{mutableStateOf(first)}
+ var draft by remember{mutableStateOf("")}
+ var page by remember{mutableStateOf(Page.CHAT)}
+ var suggestion by remember{mutableStateOf<String?>(null)}
+ var report by remember{mutableStateOf<Report?>(null)}
+ var editing by remember{mutableStateOf<Msg?>(null)}
+ var editText by remember{mutableStateOf("")}
+ var clearConfirm by remember{mutableStateOf(false)}
+ fun save(){persist(ctx,messages)}
+ MaterialTheme(colorScheme=lightColorScheme(primary=green,secondary=Color(0xFFB77D62),background=Color(0xFFF6F5F0),surface=Color.White)){
+  Scaffold(containerColor=Color(0xFFF6F5F0),
+   topBar={Column(Modifier.padding(horizontal=20.dp,vertical=14.dp)){
+    Text("Бережный диалог",fontSize=25.sp,fontWeight=FontWeight.Bold,color=green)
+    Text("Пространство, где важно услышать друг друга",fontSize=13.sp,color=muted)
+   }},
+   bottomBar={NavigationBar(containerColor=Color.White){
+    NavigationBarItem(page==Page.CHAT,{page=Page.CHAT},icon={Text("◌")},label={Text("Диалог")})
+    NavigationBarItem(page==Page.REPORT,{report=Engine.analyze(messages.map{it.author to it.text});page=Page.REPORT},icon={Text("⌁")},label={Text("Итоги")})
+    NavigationBarItem(page==Page.SETTINGS,{page=Page.SETTINGS},icon={Text("⚙")},label={Text("Настройки")})
+   }}
+  ){ pad ->
+   when(page){
+    Page.CHAT -> Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      Text("Говорит:",fontSize=13.sp,color=muted)
+      FilterChip(speaker==first,{speaker=first},label={Text(first,maxLines=1)})
+      FilterChip(speaker==second,{speaker=second},label={Text(second,maxLines=1)})
+     }
+     LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=12.dp)){
+      if(messages.isEmpty())item{
+       Card(colors=CardDefaults.cardColors(containerColor=Color(0xFFE9EFEA))){
+        Column(Modifier.padding(18.dp)){
+         Text("Начните с важного",color=green,fontWeight=FontWeight.SemiBold)
+         Text("Каждый участник может записать свою мысль, проверить формулировку и сам решить, добавлять ли её в диалог.",Modifier.padding(top=6.dp),fontSize=14.sp)
         }
+       }
+      }
+      items(messages,key={it.id}){m->
+       Column(Modifier.fillMaxWidth(),horizontalAlignment=if(m.author==speaker)Alignment.End else Alignment.Start){
+        Text(m.author,color=muted,fontSize=11.sp,modifier=Modifier.padding(horizontal=5.dp))
+        Card(colors=CardDefaults.cardColors(containerColor=if(m.author==speaker)Color(0xFFE2EEE8) else Color.White),shape=RoundedCornerShape(16.dp),modifier=Modifier.widthIn(max=340.dp)){
+         Column(Modifier.padding(12.dp)){
+          Text(m.text,fontSize=15.sp,color=Color(0xFF26332F))
+          Row(verticalAlignment=Alignment.CenterVertically){
+           Text(SimpleDateFormat("dd.MM · HH:mm",Locale.getDefault()).format(Date(m.time)),color=muted,fontSize=10.sp,modifier=Modifier.weight(1f))
+           TextButton(onClick={editing=m;editText=m.text},contentPadding=PaddingValues(horizontal=4.dp)){Text("Изменить",fontSize=11.sp)}
+           TextButton(onClick={messages.remove(m);save();report=null},contentPadding=PaddingValues(horizontal=4.dp)){Text("Удалить",fontSize=11.sp,color=Color(0xFF9B5147))}
+          }
+         }
+        }
+       }
+      }
+     }
+     suggestion?.let{s->
+      Card(Modifier.fillMaxWidth().padding(bottom=8.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFE8EFEA))){
+       Column(Modifier.padding(12.dp)){
+        Text("Вариант формулировки",fontWeight=FontWeight.SemiBold,color=green)
+        Text(s,Modifier.padding(top=6.dp))
+        Text("Проверьте, что смысл и ваши чувства сохранены.",fontSize=12.sp,color=muted)
+        Row{
+         TextButton(onClick={draft=s;suggestion=null}){Text("Вставить в поле")}
+         TextButton(onClick={suggestion=null}){Text("Отклонить")}
+        }
+       }
+      }
+     }
+     OutlinedTextField(draft,{draft=it.take(5000);suggestion=null},Modifier.fillMaxWidth(),placeholder={Text("Что вы хотите сказать?")},minLines=2,maxLines=5)
+     Text(draft.length.toString()+"/5000",Modifier.align(Alignment.End),color=muted,fontSize=11.sp)
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      OutlinedButton(onClick={if(draft.isNotBlank())suggestion=Engine.rewrite(draft)},Modifier.weight(1f)){Text("Смягчить")}
+      OutlinedButton(onClick={if(draft.isNotBlank()){report=Engine.analyze(listOf(speaker to draft));page=Page.REPORT}},Modifier.weight(1f)){Text("Проверить тон")}
+     }
+     Button(onClick={
+      if(draft.isNotBlank()){messages.add(Msg(UUID.randomUUID().toString(),speaker,draft.trim(),System.currentTimeMillis()));save();draft="";suggestion=null;report=null}
+     },enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=8.dp)){Text("Добавить в диалог")}
     }
+    Page.REPORT -> {
+     val r=report?:Engine.analyze(messages.map{it.author to it.text})
+     LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=16.dp)){
+      item{Text("Итоги разговора",fontSize=22.sp,fontWeight=FontWeight.Bold,color=green);Text(messages.size.toString()+" сообщений · локальный анализ",color=muted,fontSize=12.sp)}
+      item{ReportCard("Общая картина",r.summary)}
+      item{ReportCard("Что заметно в формулировках",r.patterns.ifEmpty{listOf("Недостаточно данных для наблюдений по тексту.")}.joinToString("\n\n"))}
+      item{ReportCard("Возможные потребности",r.needs.joinToString("\n\n"))}
+      item{ReportCard("Что можно попробовать",r.steps.joinToString("\n\n"))}
+      item{Text("Это не диагноз и не определение виноватого. Алгоритм видит только слова и может ошибаться. Оставьте только те выводы, которые действительно подходят участникам.",color=muted,fontSize=12.sp,modifier=Modifier.padding(bottom=18.dp))}
+     }
+    }
+    Page.SETTINGS -> Column(Modifier.fillMaxSize().padding(pad).padding(20.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
+     Text("Участники",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
+     OutlinedTextField(first,{first=it.take(30)},Modifier.fillMaxWidth(),label={Text("Имя участника 1")},singleLine=true)
+     OutlinedTextField(second,{second=it.take(30)},Modifier.fillMaxWidth(),label={Text("Имя участника 2")},singleLine=true)
+     Button(onClick={
+      val old1=prefs.getString("name1","Участник 1")?:"Участник 1";val old2=prefs.getString("name2","Участник 2")?:"Участник 2"
+      first=first.trim().ifBlank{"Участник 1"};second=second.trim().ifBlank{"Участник 2"}
+      messages.indices.forEach{i->val m=messages[i];if(m.author==old1)messages[i]=m.copy(author=first);if(messages[i].author==old2)messages[i]=messages[i].copy(author=second)}
+      prefs.edit().putString("name1",first).putString("name2",second).apply()
+      if(speaker==old1||speaker=="Участник 1")speaker=first else if(speaker==old2||speaker=="Участник 2")speaker=second
+      save();page=Page.CHAT
+     },Modifier.fillMaxWidth()){Text("Сохранить имена")}
+     Divider()
+     Text("История хранится только на этом устройстве. Приложение не отправляет переписку на сервер.",color=muted,fontSize=14.sp)
+     OutlinedButton(onClick={
+      val body=messages.joinToString("\n\n"){it.author+": "+it.text}
+      val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,"Бережный диалог");putExtra(Intent.EXTRA_TEXT,body)}
+      ctx.startActivity(Intent.createChooser(send,"Поделиться диалогом"))
+     },enabled=messages.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Экспортировать переписку")}
+     OutlinedButton(onClick={clearConfirm=true},enabled=messages.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFF9B5147))){Text("Удалить всю историю")}
+     Text("Анализ ориентировочный и не является психологической диагностикой.",color=muted,fontSize=12.sp)
+    }
+   }
+  }
+ }
+ editing?.let{target->
+  AlertDialog(onDismissRequest={editing=null},title={Text("Изменить сообщение")},text={OutlinedTextField(editText,{editText=it.take(5000)},minLines=3,maxLines=8)},
+   confirmButton={TextButton(enabled=editText.isNotBlank(),onClick={val i=messages.indexOfFirst{it.id==target.id};if(i>=0)messages[i]=target.copy(text=editText.trim());save();report=null;editing=null}){Text("Сохранить")}},
+   dismissButton={TextButton(onClick={editing=null}){Text("Отмена")}})
+ }
+ if(clearConfirm)AlertDialog(onDismissRequest={clearConfirm=false},title={Text("Удалить историю?")},text={Text("Все сообщения будут удалены с этого устройства. Это действие нельзя отменить.")},
+  confirmButton={TextButton(onClick={messages.clear();save();report=null;clearConfirm=false}){Text("Удалить")}},
+  dismissButton={TextButton(onClick={clearConfirm=false}){Text("Оставить")}})
 }
 
-private fun makeGentler(input: String): String {
-    var result = input.trim()
-    val replacements = listOf(
-        Regex("(?i)\\bты всегда\\b") to "мне часто кажется, что",
-        Regex("(?i)\\bты никогда\\b") to "мне не хватает",
-        Regex("(?i)\\bуспокойся\\b") to "давай попробуем немного замедлиться",
-        Regex("(?i)\\bсам(а)? виноват(а)?\\b") to "мне важно разобраться, что произошло",
-        Regex("(?i)\\bты должен(на)?\\b") to "мне было бы важно, если бы ты смог(ла)"
-    )
-    replacements.forEach { (pattern, replacement) -> result = pattern.replace(result, replacement) }
-    if (result == input.trim()) result = "Мне важно поделиться тем, что я чувствую: $result"
-    if (result.isNotEmpty()) result = result.replaceFirstChar { it.uppercase() }
-    return result
+@Composable private fun ReportCard(title:String,body:String){
+ Card(colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp)){
+  Text(title,color=green,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+  Text(body,color=Color(0xFF26332F),fontSize=14.sp,modifier=Modifier.padding(top=8.dp))
+ }}
 }
 
-private fun analyzeTone(input: String): String {
-    val text = input.lowercase()
-    val markers = listOf("всегда", "никогда", "ты должен", "ты обязана", "заткнись", "ненавижу", "бесполез")
-    val found = markers.filter { text.contains(it) }
-    return if (found.isEmpty()) {
-        "Явных резких формулировок не найдено. Это не психологическая оценка — перечитайте сообщение и проверьте, отражает ли оно вашу мысль."
-    } else {
-        "В сообщении есть категоричные или резкие слова: ${found.joinToString(", ")}. Попробуйте описать конкретную ситуацию и свои чувства вместо обвинения."
-    }
+private object Engine{
+ fun rewrite(input:String):String{
+  var s=input.trim()
+  val rules=listOf(
+   Regex("(?i)\\bты всегда\\b") to "мне часто кажется, что",
+   Regex("(?i)\\bты никогда\\b") to "мне не хватает ситуаций, когда ты",
+   Regex("(?i)\\bуспокойся\\b") to "давай попробуем немного замедлиться",
+   Regex("(?i)\\bзаткнись\\b") to "мне нужна пауза, чтобы спокойно продолжить",
+   Regex("(?i)\\bты должен\\b") to "мне было бы важно, если бы ты смог",
+   Regex("(?i)\\bты должна\\b") to "мне было бы важно, если бы ты смогла",
+   Regex("(?i)\\bэто твоя вина\\b") to "мне тяжело из-за того, как сложилась ситуация",
+   Regex("(?i)\\bсам виноват\\b") to "мне важно разобраться, что произошло"
+  )
+  rules.forEach{(p,r)->s=p.replace(s,r)}
+  s=s.replace(Regex("!{2,}"),"!").replace(Regex("\\?{2,}"),"?")
+  return if(s==input.trim())"Мне важно поделиться тем, что я чувствую: "+s else s.replaceFirstChar{it.uppercase()}
+ }
+ fun analyze(messages:List<Pair<String,String>>):Report{
+  val text=messages.joinToString(" "){it.second.lowercase()}
+  val patterns=mutableListOf<String>();val needs=mutableListOf<String>();val steps=mutableListOf<String>()
+  val absolute=listOf("всегда","никогда","все","никто").filter{Regex("\\b"+Regex.escape(it)+"\\b").containsMatchIn(text)}
+  val blame=listOf("твоя вина","из-за тебя","ты виноват","ты виновата").filter{text.contains(it)}
+  val harsh=listOf("заткнись","ненавижу","идиот","бесполез").filter{text.contains(it)}
+  if(absolute.isNotEmpty()){patterns.add("Встречаются обобщения: "+absolute.joinToString(", ")+". Они могут звучать так, будто речь идёт обо всех ситуациях сразу.");steps.add("Замените обобщение одним конкретным примером: когда это произошло и что именно было важно.")}
+  if(blame.isNotEmpty()){patterns.add("Есть формулировки с обвинением. Они могут смещать разговор с проблемы на поиск виноватого.");steps.add("Опишите событие, своё переживание и просьбу без оценки другого человека.")}
+  if(harsh.isNotEmpty()){patterns.add("Есть резкие слова, которые могут усиливать напряжение.");steps.add("Можно взять паузу и заранее договориться, когда вы вернётесь к разговору.")}
+  if(text.contains("мне важно")||text.contains("мне нужно")||text.contains("хочу"))needs.add("В сообщениях прямо обозначаются важность, желание или потребность. Уточните, какая конкретная поддержка или действие за этим стоит.")
+  if(listOf("обид","больно","груст","страш").any{text.contains(it)})needs.add("Есть слова о неприятных переживаниях. Может помочь признание чувства без спора о том, «правильно» ли его испытывать.")
+  if(needs.isEmpty())needs.add("По одним сообщениям нельзя надёжно определить потребности. Каждый может завершить фразу: «Сейчас для меня важно…»")
+  if(steps.isEmpty())steps.add("По очереди перескажите, как каждый понял слова другого, и спросите, верно ли вы поняли.")
+  steps.add("Сформулируйте одну небольшую, конкретную просьбу, на которую другой человек может ответить.")
+  val summary=when{messages.isEmpty()->"Пока нет сообщений для анализа. Добавьте несколько реплик обоих участников.";patterns.isEmpty()->"Выбранные маркеры обобщений, обвинений и резких выражений не обнаружены. Это не означает, что конфликт отсутствует.";else->"Найдены отдельные языковые маркеры возможного напряжения. Они не объясняют причины конфликта и не показывают, кто прав."}
+  return Report(summary,patterns,needs.distinct(),steps.distinct())
+ }
 }
 
-private fun loadMessages(context: Context): List<DialogMessage> = try {
-    val raw = context.getSharedPreferences("dialog", Context.MODE_PRIVATE).getString("messages", "[]") ?: "[]"
-    val array = JSONArray(raw)
-    (0 until array.length()).map { i ->
-        val item = array.getJSONObject(i)
-        DialogMessage(item.optString("author"), item.optString("text"), item.optLong("time"))
-    }
-} catch (_: Exception) { emptyList() }
-
-private fun saveMessages(context: Context, messages: List<DialogMessage>) {
-    val array = JSONArray()
-    messages.forEach { array.put(JSONObject().put("author", it.author).put("text", it.text).put("time", it.time)) }
-    context.getSharedPreferences("dialog", Context.MODE_PRIVATE).edit().putString("messages", array.toString()).apply()
+private fun load(ctx:Context):List<Msg>=try{
+ val a=JSONArray(ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).getString("messages","[]")?:"[]")
+ (0 until a.length()).map{i->val x=a.getJSONObject(i);Msg(x.optString("id",UUID.randomUUID().toString()),x.optString("author"),x.optString("text"),x.optLong("time"))}
+}catch(_:Exception){emptyList()}
+private fun persist(ctx:Context,messages:List<Msg>){
+ val a=JSONArray();messages.forEach{a.put(JSONObject().put("id",it.id).put("author",it.author).put("text",it.text).put("time",it.time))}
+ ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).edit().putString("messages",a.toString()).apply()
 }
