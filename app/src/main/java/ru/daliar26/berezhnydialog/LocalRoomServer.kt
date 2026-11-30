@@ -27,8 +27,10 @@ internal object LocalRoomServer {
         context = ctx.applicationContext
         thread(name = "berezhny-local-api", isDaemon = true) {
             while (!socket.isClosed) {
-                try { workers.execute { handle(socket.accept()) } }
-                catch (_: Exception) { if (!socket.isClosed) stop() }
+                try {
+                    val client = socket.accept()
+                    workers.execute { handle(client) }
+                } catch (_: Exception) { if (!socket.isClosed) stop() }
             }
         }
         return "http://\${localAddress()}:$PORT"
@@ -43,8 +45,9 @@ internal object LocalRoomServer {
 
     private fun localAddress(): String {
         val wlan = try { NetworkInterface.getByName("wlan0") } catch (_: Exception) { null }
-        val candidates = (wlan?.inetAddresses?.toList().orEmpty() +
-            NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() })
+        val wlanAddresses = wlan?.let { java.util.Collections.list(it.inetAddresses) }.orEmpty()
+        val allInterfaces = try { java.util.Collections.list(NetworkInterface.getNetworkInterfaces()) } catch (_: Exception) { emptyList() }
+        val candidates = wlanAddresses + allInterfaces.flatMap { java.util.Collections.list(it.inetAddresses) }
         return candidates.filterIsInstance<Inet4Address>()
             .firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }?.hostAddress
             ?: throw IllegalStateException("Подключите телефон-хозяин к Wi-Fi и повторите.")
