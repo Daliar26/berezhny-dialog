@@ -111,7 +111,7 @@ internal object RemoteApi {
     }
 
     fun editMessage(session: RemoteSession, messageId: String, body: String) {
-        request(session.baseUrl, "/api/messages/" + messageId, "PATCH", session.token,
+        request(session.baseUrl, "/api/messages/" + messageId + "/edit", "POST", session.token,
             JSONObject().put("body", body))
     }
 
