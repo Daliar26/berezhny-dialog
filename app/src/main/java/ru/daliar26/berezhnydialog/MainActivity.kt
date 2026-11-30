@@ -222,6 +222,11 @@ class MainActivity:ComponentActivity(){
       OutlinedButton(onClick={RemoteSessionStore.clear(prefs);remoteSession=null;remoteStatus="Удалённая беседа отключена"},modifier=Modifier.fillMaxWidth()){Text("Отключить комнату")}
      }
      Divider()
+     Text("ИИ-помощник",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
+     OutlinedTextField(aiKey,{aiKey=it.take(300)},Modifier.fillMaxWidth(),label={Text("API-ключ OpenAI")},singleLine=true,visualTransformation=PasswordVisualTransformation(),placeholder={Text("sk-…")})
+     Button(onClick={AiKeyStore.save(prefs,aiKey);remoteStatus="Ключ ИИ сохранён на устройстве в зашифрованном виде"},enabled=aiKey.isBlank()||aiKey.startsWith("sk-"),modifier=Modifier.fillMaxWidth()){Text("Сохранить ключ ИИ")}
+     Text("Для генеративного ИИ нужен API-ключ и интернет. Ключ хранится в Android Keystore; переписка отправляется в OpenAI только после согласия на экране «Итоги».",fontSize=12.sp,color=muted)
+     Divider()
      Text("Без комнаты переписка остаётся только на этом устройстве. При подключении сообщения комнаты синхронизируются между двумя телефонами.",color=muted,fontSize=13.sp)
      OutlinedButton(onClick={
       val body=messages.joinToString("\n\n"){it.author+": "+it.text}
