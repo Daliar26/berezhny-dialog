@@ -207,7 +207,7 @@ private object Engine{
  }
 }
 
-private fun load(ctx:Context):List<Msg>=try{
+private fun load(ctx:Context):List<Msg> = try {
  val a=JSONArray(ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).getString("messages","[]")?:"[]")
  (0 until a.length()).map{i->val x=a.getJSONObject(i);Msg(x.optString("id",UUID.randomUUID().toString()),x.optString("author"),x.optString("text"),x.optLong("time"))}
 }catch(_:Exception){emptyList()}
