@@ -26,7 +26,7 @@ import java.util.Locale
 import java.util.UUID
 
 private data class Msg(val id:String,val author:String,val text:String,val time:Long)
-internal data class Report(val summary:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
+internal data class Report(val summary:String,val topic:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
 private enum class Page { CHAT, REPORT, SETTINGS }
 private val green=Color(0xFF315D50)
 private val muted=Color(0xFF68746E)
@@ -44,6 +44,7 @@ class MainActivity:ComponentActivity(){
  var second by remember{mutableStateOf(prefs.getString("name2","Участник 2")?:"Участник 2")}
  var speaker by remember{mutableStateOf(first)}
  var draft by remember{mutableStateOf("")}
+ var prepared by remember{mutableStateOf(false)}
  var page by remember{mutableStateOf(Page.CHAT)}
  var suggestion by remember{mutableStateOf<String?>(null)}
  var report by remember{mutableStateOf<Report?>(null)}
@@ -67,8 +68,8 @@ class MainActivity:ComponentActivity(){
     Page.CHAT -> Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
       Text("Говорит:",fontSize=13.sp,color=muted)
-      FilterChip(speaker==first,{speaker=first},label={Text(first,maxLines=1)})
-      FilterChip(speaker==second,{speaker=second},label={Text(second,maxLines=1)})
+      FilterChip(speaker==first,{speaker=first;prepared=false;suggestion=null},label={Text(first,maxLines=1)})
+      FilterChip(speaker==second,{speaker=second;prepared=false;suggestion=null},label={Text(second,maxLines=1)})
      }
      LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(vertical=12.dp)){
       if(messages.isEmpty())item{
@@ -102,21 +103,22 @@ class MainActivity:ComponentActivity(){
         Text(s,Modifier.padding(top=6.dp))
         Text("Проверьте, что смысл и ваши чувства сохранены.",fontSize=12.sp,color=muted)
         Row{
-         TextButton(onClick={draft=s;suggestion=null}){Text("Вставить в поле")}
+         TextButton(onClick={draft=s;suggestion=null;prepared=true}){Text("Подтвердить вариант")}
          TextButton(onClick={suggestion=null}){Text("Отклонить")}
         }
        }
       }
      }
-     OutlinedTextField(draft,{draft=it.take(5000);suggestion=null},Modifier.fillMaxWidth(),placeholder={Text("Что вы хотите сказать?")},minLines=2,maxLines=5)
+     OutlinedTextField(draft,{draft=it.take(5000);suggestion=null;prepared=false},Modifier.fillMaxWidth(),placeholder={Text("Что вы хотите сказать?")},minLines=2,maxLines=5)
      Text(draft.length.toString()+"/5000",Modifier.align(Alignment.End),color=muted,fontSize=11.sp)
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
       OutlinedButton(onClick={if(draft.isNotBlank())suggestion=Engine.rewrite(draft)},Modifier.weight(1f)){Text("Смягчить")}
       OutlinedButton(onClick={if(draft.isNotBlank()){report=Engine.analyze(listOf(speaker to draft));page=Page.REPORT}},Modifier.weight(1f)){Text("Проверить тон")}
      }
+     Text(if(prepared)"Формулировка подтверждена" else "Сначала подготовьте и подтвердите текст",color=muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
      Button(onClick={
-      if(draft.isNotBlank()){messages.add(Msg(UUID.randomUUID().toString(),speaker,draft.trim(),System.currentTimeMillis()));save();draft="";suggestion=null;report=null}
-     },enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=8.dp)){Text("Добавить в диалог")}
+      if(draft.isNotBlank()&&prepared){messages.add(Msg(UUID.randomUUID().toString(),speaker,draft.trim(),System.currentTimeMillis()));save();draft="";suggestion=null;prepared=false;report=null}
+     },enabled=draft.isNotBlank()&&prepared,modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=8.dp)){Text("Добавить в диалог")}
     }
     Page.REPORT -> {
      val r=report?:Engine.analyze(messages.map{it.author to it.text})
@@ -124,6 +126,7 @@ class MainActivity:ComponentActivity(){
       item{Text("Итоги разговора",fontSize=22.sp,fontWeight=FontWeight.Bold,color=green);Text(messages.size.toString()+" сообщений · локальный анализ",color=muted,fontSize=12.sp)}
       item{ReportCard("Общая картина",r.summary)}
       item{ReportCard("Что заметно в формулировках",r.patterns.ifEmpty{listOf("Недостаточно данных для наблюдений по тексту.")}.joinToString("\n\n"))}
+      item{ReportCard("Возможная тема конфликта",r.topic)}
       item{ReportCard("Возможные потребности",r.needs.joinToString("\n\n"))}
       item{ReportCard("Что можно попробовать",r.steps.joinToString("\n\n"))}
       item{Text("Это не диагноз и не определение виноватого. Алгоритм видит только слова и может ошибаться. Оставьте только те выводы, которые действительно подходят участникам.",color=muted,fontSize=12.sp,modifier=Modifier.padding(bottom=18.dp))}
@@ -186,7 +189,7 @@ internal object Engine{
   )
   rules.forEach{(p,r)->s=p.replace(s,r)}
   s=s.replace(Regex("!{2,}"),"!").replace(Regex("\\?{2,}"),"?")
-  return if(s==input.trim())"Мне важно поделиться тем, что я чувствую: "+s else s.replaceFirstChar{it.uppercase()}
+  return if(s==input.trim())s else s.replaceFirstChar{it.uppercase()}
  }
  fun analyze(messages:List<Pair<String,String>>):Report{
   val text=messages.joinToString(" "){it.second.lowercase()}
@@ -202,8 +205,20 @@ internal object Engine{
   if(needs.isEmpty())needs.add("По одним сообщениям нельзя надёжно определить потребности. Каждый может завершить фразу: «Сейчас для меня важно…»")
   if(steps.isEmpty())steps.add("По очереди перескажите, как каждый понял слова другого, и спросите, верно ли вы поняли.")
   steps.add("Сформулируйте одну небольшую, конкретную просьбу, на которую другой человек может ответить.")
+  val topicRules=listOf("общение" to listOf("разговор","перебива","слуша","сообщен"),"доверие" to listOf("довер","обман","честн"),"быт и обязанности" to listOf("убира","домашн","обязанност","помога"),"время и внимание" to listOf("время","вниман","встреч","опозд"),"личные границы" to listOf("границ","личное","пространств","контрол"),"поддержка" to listOf("поддерж","помощ","рядом","одиноч"))
+  val topics=topicRules.filter{rule->rule.second.any{text.contains(it)}}.map{it.first}
+  val topic=if(topics.isEmpty())"По тексту пока нельзя выделить конкретную тему. Участники могут назвать её своими словами." else "В сообщениях прямо встречаются темы: "+topics.joinToString(", ")+". Это ориентир по словам, а не установленная причина разногласия."
+  val bySpeaker=messages.groupBy{it.first}
+  bySpeaker.forEach{(name,items)->
+   val speakerText=items.joinToString(" "){it.second.lowercase()}
+   val speakerMarkers=mutableListOf<String>()
+   if(listOf("всегда","никогда","никто").any{speakerText.contains(it)})speakerMarkers.add("обобщения")
+   if(listOf("твоя вина","из-за тебя","ты виноват","ты виновата").any{speakerText.contains(it)})speakerMarkers.add("обвинительные формулировки")
+   if(listOf("заткнись","ненавижу","идиот").any{speakerText.contains(it)})speakerMarkers.add("резкие выражения")
+   if(speakerMarkers.isNotEmpty())patterns.add("В сообщениях "+name+" заметны: "+speakerMarkers.joinToString(", ")+". Это характеристика отдельных фраз, не личности участника.")
+  }
   val summary=when{messages.isEmpty()->"Пока нет сообщений для анализа. Добавьте несколько реплик обоих участников.";patterns.isEmpty()->"Выбранные маркеры обобщений, обвинений и резких выражений не обнаружены. Это не означает, что конфликт отсутствует.";else->"Найдены отдельные языковые маркеры возможного напряжения. Они не объясняют причины конфликта и не показывают, кто прав."}
-  return Report(summary,patterns,needs.distinct(),steps.distinct())
+  return Report(summary,topic,patterns,needs.distinct(),steps.distinct())
  }
 }
 
