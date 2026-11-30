@@ -10,8 +10,6 @@ import string
 import uuid
 from datetime import datetime, timezone
 
-import psycopg
-from psycopg.rows import dict_row
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -19,6 +17,8 @@ ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 def _db():
     if not DATABASE_URL:
         raise RuntimeError("Удалённое хранилище ещё не настроено.")
+    import psycopg
+    from psycopg.rows import dict_row
     return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=8)
 
 def init_remote_db():
