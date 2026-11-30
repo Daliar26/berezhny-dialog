@@ -68,11 +68,13 @@ def create_room(display_name):
     with _db() as conn:
         for _ in range(8):
             code = _new_code()
-            try:
-                conn.execute("INSERT INTO dialog_rooms(id,invite_code) VALUES (%s,%s)", (room_id, code))
+            inserted = conn.execute(
+                "INSERT INTO dialog_rooms(id,invite_code) VALUES (%s,%s) ON CONFLICT(invite_code) DO NOTHING RETURNING id",
+                (room_id, code),
+            ).fetchone()
+            if inserted:
                 break
-            except psycopg.errors.UniqueViolation:
-                room_id = uuid.uuid4()
+            room_id = uuid.uuid4()
         else:
             raise RuntimeError("Не удалось создать код комнаты. Повторите попытку.")
         conn.execute(
