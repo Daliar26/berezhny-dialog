@@ -22,32 +22,34 @@ def _db():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=8)
 
 def init_remote_db():
-    with _db() as conn:
-        conn.execute("""
-        CREATE TABLE IF NOT EXISTS dialog_rooms (
+    statements = [
+        """CREATE TABLE IF NOT EXISTS dialog_rooms (
           id UUID PRIMARY KEY,
           invite_code VARCHAR(8) UNIQUE NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
-        CREATE TABLE IF NOT EXISTS dialog_members (
+        )""",
+        """CREATE TABLE IF NOT EXISTS dialog_members (
           id UUID PRIMARY KEY,
           room_id UUID NOT NULL REFERENCES dialog_rooms(id) ON DELETE CASCADE,
           display_name VARCHAR(40) NOT NULL,
           role VARCHAR(8) NOT NULL CHECK (role IN ('host','guest')),
           token_hash CHAR(64) UNIQUE NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
-        CREATE INDEX IF NOT EXISTS dialog_members_room_idx ON dialog_members(room_id);
-        CREATE TABLE IF NOT EXISTS dialog_messages (
+        )""",
+        "CREATE INDEX IF NOT EXISTS dialog_members_room_idx ON dialog_members(room_id)",
+        """CREATE TABLE IF NOT EXISTS dialog_messages (
           id UUID PRIMARY KEY,
           room_id UUID NOT NULL REFERENCES dialog_rooms(id) ON DELETE CASCADE,
           member_id UUID NOT NULL REFERENCES dialog_members(id) ON DELETE CASCADE,
           body VARCHAR(5000) NOT NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
-        CREATE INDEX IF NOT EXISTS dialog_messages_room_idx ON dialog_messages(room_id, created_at);
-        """)
+        )""",
+        "CREATE INDEX IF NOT EXISTS dialog_messages_room_idx ON dialog_messages(room_id, created_at)",
+    ]
+    with _db() as conn:
+        for statement in statements:
+            conn.execute(statement)
 
 def _hash(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
