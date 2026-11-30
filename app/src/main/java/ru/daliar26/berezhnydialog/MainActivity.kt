@@ -181,7 +181,7 @@ class MainActivity:ComponentActivity(){
      Divider()
      Text("Удалённая беседа",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
      Text("Два телефона подключаются к одной комнате. Код приглашения передавайте только второму участнику.",color=muted,fontSize=13.sp)
-     OutlinedTextField(apiUrl,{apiUrl=it.take(240);prefs.edit().putString("api_url",apiUrl).apply()},Modifier.fillMaxWidth(),label={Text("HTTPS-адрес сервера")},singleLine=true,placeholder={Text("https://ваш-сервис.onrender.com")})
+     OutlinedTextField(apiUrl,{value->val normalized=value.take(240);apiUrl=normalized;prefs.edit().putString("api_url",normalized).apply()},Modifier.fillMaxWidth(),label={Text("HTTPS-адрес сервера")},singleLine=true,placeholder={Text("https://ваш-сервис.onrender.com")})
      Text(remoteStatus,color=muted,fontSize=12.sp)
      Button(enabled=!remoteBusy&&apiUrl.startsWith("https://"),onClick={scope.launch{remoteBusy=true;try{val s=withContext(Dispatchers.IO){RemoteApi.createRoom(apiUrl,first)};remoteSession=s;RemoteSessionStore.save(prefs,s);inviteInput=s.inviteCode;remoteStatus="Комната создана. Передайте код второму участнику.";val loaded=withContext(Dispatchers.IO){RemoteApi.loadMessages(s)};messages.clear();messages.addAll(loaded.map{Msg(it.id,it.author,it.body,it.createdAt,it.memberId)});save()}catch(e:Exception){remoteStatus=e.message?:"Не удалось создать комнату"}finally{remoteBusy=false}}},modifier=Modifier.fillMaxWidth()){Text("Создать комнату и пригласить")}
      OutlinedTextField(inviteInput,{inviteInput=it.uppercase().filter{ch->ch.isLetterOrDigit()}.take(8)},Modifier.fillMaxWidth(),label={Text("Код приглашения")},singleLine=true)
