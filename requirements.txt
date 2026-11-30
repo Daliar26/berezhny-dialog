@@ -1,0 +1,2 @@
+# Runtime uses only the Python standard library.
+# Optional build/test tools are installed by CI when needed.
