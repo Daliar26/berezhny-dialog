@@ -140,9 +140,10 @@ class Handler(BaseHTTPRequestHandler):
         print("%s - %s" % (self.address_string(), fmt % args), file=sys.stderr)
 
 def main():
-    storage.init_db()
     if os.environ.get("DATABASE_URL"):
         room_storage.init_remote_db()
+    else:
+        storage.init_db()
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8000"))
     server = ThreadingHTTPServer((host, port), Handler)
