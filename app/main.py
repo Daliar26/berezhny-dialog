@@ -3,10 +3,15 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 from . import analyzer, ai_engine, rewriter, storage, room_storage
+
+_JOIN_ATTEMPTS = {}
+_JOIN_LOCK = threading.Lock()
 
 def template_path():
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
@@ -52,7 +57,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, template_path().read_bytes(), "text/html; charset=utf-8")
             except OSError:
                 self._json(500, {"error": "Не удалось открыть страницу."})
-        elif path == "/api/messages":
+        elif path == "/api/messages" and not os.environ.get("DATABASE_URL"):
             self._json(200, {"messages": storage.get_messages()})
         elif path == "/health":
             self._json(200, {"status": "ok"})
@@ -68,6 +73,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/rooms/join":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            now = time.monotonic()
+            with _JOIN_LOCK:
+                attempts = [stamp for stamp in _JOIN_ATTEMPTS.get(ip, []) if now - stamp < 600]
+                if len(attempts) >= 25:
+                    self._json(429, {"error": "Слишком много попыток. Подождите 10 минут."})
+                    return
+                attempts.append(now)
+                _JOIN_ATTEMPTS[ip] = attempts
         try:
             data = self._read_json()
             if path == "/api/rooms":
@@ -77,11 +92,11 @@ class Handler(BaseHTTPRequestHandler):
             elif re.fullmatch(r"/api/rooms/[0-9a-fA-F-]{36}/messages", path):
                 message = room_storage.add_message(path.split("/")[3], self._bearer(), data.get("body", ""))
                 self._json(201, {"message": message})
-            elif path == "/api/messages":
+            elif path == "/api/messages" and not os.environ.get("DATABASE_URL"):
                 self._json(201, {"message": storage.add_message(data.get("participant", ""), data.get("body", ""))})
             elif path == "/api/rewrite":
                 self._json(200, rewriter.rewrite_with_notes(data.get("text", "")))
-            elif path == "/api/analyze":
+            elif path == "/api/analyze" and not os.environ.get("DATABASE_URL"):
                 messages = storage.get_messages()
                 self._json(200, {"local": analyzer.analyze_dialogue(messages), "ai": ai_engine.analyze_with_ai(messages)})
             else:
