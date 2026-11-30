@@ -15,7 +15,7 @@ Android-приложение для бережного разговора дву
 
 ## Скачать APK
 
-GitHub → Actions → последний успешный запуск **Android APK** → Artifacts → `berezhny-dialog-1.1.0-debug`. ZIP содержит APK.
+GitHub → Actions → последний успешный запуск **Android APK** → Artifacts → `berezhny-dialog-1.2.0-debug`. ZIP содержит APK.
 
 ## Связь двух телефонов по локальной сети
 
