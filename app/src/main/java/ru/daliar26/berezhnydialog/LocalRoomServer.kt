@@ -42,9 +42,8 @@ internal object LocalRoomServer {
     }
 
     /** Завершает текущую комнату и отзывает приглашение и токены обоих участников. */
-    @Synchronized fun resetRoom() {
-        val ctx = context ?: return
-        ctx.getSharedPreferences("local_room_server", Context.MODE_PRIVATE)
+    @Synchronized fun resetRoom(ctx: Context) {
+        ctx.applicationContext.getSharedPreferences("local_room_server", Context.MODE_PRIVATE)
             .edit().clear().commit()
     }
 
