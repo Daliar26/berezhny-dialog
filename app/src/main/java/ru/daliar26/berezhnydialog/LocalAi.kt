@@ -9,6 +9,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext as switchContext
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -75,7 +76,7 @@ internal object LocalModelInstaller {
                             }
                             if (percent != lastPercent) {
                                 lastPercent = percent
-                                onProgress(percent)
+                                switchContext(Dispatchers.Main) { onProgress(percent) }
                             }
                         }
                         output.fd.sync()
@@ -86,7 +87,7 @@ internal object LocalModelInstaller {
                 }
                 if (target.exists()) target.delete()
                 if (!temporary.renameTo(target)) error("Не удалось сохранить файл модели")
-                onProgress(100)
+                switchContext(Dispatchers.Main) { onProgress(100) }
                 target
             } catch (e: Exception) {
                 temporary.delete()
