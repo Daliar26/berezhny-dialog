@@ -10,8 +10,8 @@ android {
         applicationId = "ru.daliar26.berezhnydialog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.5.0"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -28,5 +28,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
