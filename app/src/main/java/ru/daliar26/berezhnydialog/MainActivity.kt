@@ -249,7 +249,11 @@ class MainActivity:ComponentActivity(){
       if(!remoteSession?.inviteCode.isNullOrBlank()){
       OutlinedButton(onClick={val s=remoteSession!!;val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_SUBJECT,"Приглашение в Бережный диалог");putExtra(Intent.EXTRA_TEXT,"Бережный диалог\nСервер: ${s.baseUrl}\nКод комнаты: ${s.inviteCode}\nОткройте приложение на втором телефоне и введите адрес сервера и код.")};ctx.startActivity(Intent.createChooser(send,"Отправить приглашение"))},modifier=Modifier.fillMaxWidth()){Text("Поделиться приглашением")}
       }
-      OutlinedButton(onClick={RemoteSessionStore.clear(prefs);remoteSession=null;remoteStatus="Удалённая беседа отключена"},modifier=Modifier.fillMaxWidth()){Text("Отключить комнату")}
+      OutlinedButton(onClick={
+        if(remoteSession?.role=="host") LocalRoomServer.resetRoom()
+        RemoteSessionStore.clear(prefs);remoteSession=null
+        remoteStatus="Удалённая беседа отключена"
+       },modifier=Modifier.fillMaxWidth()){Text("Отключить комнату")}
      }
      Divider()
      Text("Локальная ИИ-модель",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
