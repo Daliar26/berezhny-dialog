@@ -314,11 +314,7 @@ internal object Engine{
  }
 }
 
-private fun load(ctx:Context):List<Msg> = try {
- val a=JSONArray(ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).getString("messages","[]")?:"[]")
- (0 until a.length()).map{i->val x=a.getJSONObject(i);Msg(x.optString("id",UUID.randomUUID().toString()),x.optString("author"),x.optString("text"),x.optLong("time"),x.optString("memberId"))}
-}catch(_:Exception){emptyList()}
+private fun load(ctx:Context):List<Msg> = DialogDatabase.load(ctx)
 private fun persist(ctx:Context,messages:List<Msg>){
- val a=JSONArray();messages.forEach{a.put(JSONObject().put("id",it.id).put("author",it.author).put("text",it.text).put("time",it.time).put("memberId",it.memberId))}
- ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE).edit().putString("messages",a.toString()).apply()
+ DialogDatabase.save(ctx,messages)
 }
