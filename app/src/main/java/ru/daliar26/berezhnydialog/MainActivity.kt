@@ -46,10 +46,6 @@ class MainActivity:ComponentActivity(){
 @Composable private fun MainApp(){
  val ctx= LocalContext.current
  val prefs=remember{ctx.getSharedPreferences("dialog",Context.MODE_PRIVATE)}
- var aiKey by remember{mutableStateOf(AiKeyStore.load(prefs))}
- var aiConsent by remember{mutableStateOf(false)}
- var aiResult by remember{mutableStateOf<String?>(null)}
- var aiBusy by remember{mutableStateOf(false)}
  var apiUrl by remember{mutableStateOf(prefs.getString("api_url","")?:"")}
  var inviteInput by remember{mutableStateOf("")}
  var remoteStatus by remember{mutableStateOf("Удалённая беседа не подключена")}
@@ -176,21 +172,10 @@ class MainActivity:ComponentActivity(){
     Page.REPORT -> {
      val r=report?:Engine.analyze(messages.map{it.author to it.text})
      LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=16.dp)){
-      item{Text("Итоги разговора",fontSize=22.sp,fontWeight=FontWeight.Bold,color=green);Text(messages.size.toString()+" сообщений · локальный анализ",color=muted,fontSize=12.sp)}
+      item{Text("Итоги разговора",fontSize=22.sp,fontWeight=FontWeight.Bold,color=green);Text(messages.size.toString()+" сообщений · обработка на устройстве",color=muted,fontSize=12.sp)}
       item{ReportCard("Общая картина",r.summary)}
       item{
-       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-        Button(enabled=!aiBusy&&aiKey.isNotBlank()&&aiConsent&&messages.isNotEmpty(),onClick={
-         aiBusy=true;aiResult=null
-         scope.launch{try{aiResult=withContext(Dispatchers.IO){AiCoach.analyze(aiKey,messages.map{it.author to it.text})}}catch(e:Exception){aiResult=e.message?:"Не удалось получить ответ ИИ"}finally{aiBusy=false}}
-        },modifier=Modifier.fillMaxWidth()){Text(if(aiBusy)"ИИ анализирует диалог…" else "Получить анализ ИИ")}
-        Text("ИИ работает через интернет. Текст переписки будет отправлен в OpenAI только после вашего согласия.",fontSize=11.sp,color=muted)
-        Row(verticalAlignment=Alignment.CenterVertically){
-         Checkbox(checked=aiConsent,onCheckedChange={aiConsent=it})
-         Text("Разрешаю отправить переписку для анализа",fontSize=12.sp,color=muted)
-        }
-        aiResult?.let{ReportCard("Ответ ИИ",it)}
-       }
+       ReportCard("Локальный помощник", "Анализ выполняется прямо на телефоне. Интернет, API-ключ и отправка переписки стороннему сервису не нужны. Помощник отмечает языковые маркеры и предлагает нейтральные шаги; это ориентировочный алгоритмический разбор, не психологическая диагностика и не полноценная языковая модель.")
       }
       item{ReportCard("Что заметно в формулировках",r.patterns.ifEmpty{listOf("Недостаточно данных для наблюдений по тексту.")}.joinToString("\n\n"))}
       item{ReportCard("Возможная тема конфликта",r.topic)}
@@ -232,10 +217,8 @@ class MainActivity:ComponentActivity(){
       OutlinedButton(onClick={RemoteSessionStore.clear(prefs);remoteSession=null;remoteStatus="Удалённая беседа отключена"},modifier=Modifier.fillMaxWidth()){Text("Отключить комнату")}
      }
      Divider()
-     Text("ИИ-помощник",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
-     OutlinedTextField(aiKey,{aiKey=it.take(300)},Modifier.fillMaxWidth(),label={Text("API-ключ OpenAI")},singleLine=true,visualTransformation=PasswordVisualTransformation(),placeholder={Text("sk-…")})
-     Button(onClick={AiKeyStore.save(prefs,aiKey);remoteStatus="Ключ ИИ сохранён на устройстве в зашифрованном виде"},enabled=aiKey.isBlank()||aiKey.startsWith("sk-"),modifier=Modifier.fillMaxWidth()){Text("Сохранить ключ ИИ")}
-     Text("Для генеративного ИИ нужен API-ключ и интернет. Ключ хранится в Android Keystore; переписка отправляется в OpenAI только после согласия на экране «Итоги».",fontSize=12.sp,color=muted)
+     Text("Локальный помощник",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
+     Text("Работает без API-ключа, интернета и оплаты за запросы. Тексты обрабатываются на этом телефоне и не отправляются в OpenAI. Используется набор локальных правил и языковых маркеров; это не генеративная нейросеть.",fontSize=13.sp,color=muted)
      Divider()
      Text("Без комнаты переписка остаётся только на этом устройстве. При подключении сообщения комнаты синхронизируются между двумя телефонами.",color=muted,fontSize=13.sp)
      OutlinedButton(onClick={
