@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
@@ -250,50 +249,84 @@ class MainActivity:ComponentActivity(){
 }
 
 internal object Engine{
+ private val replacements=listOf(
+  Regex("(?i)\\bты всегда\\b") to "у меня часто возникает ощущение, что",
+  Regex("(?i)\\bты никогда\\b") to "мне не хватает ситуаций, когда ты",
+  Regex("(?i)\\bуспокойся\\b") to "давай попробуем немного замедлиться",
+  Regex("(?i)\\bзаткнись\\b") to "мне нужна пауза, чтобы спокойно продолжить",
+  Regex("(?i)\\bты должен\\b") to "мне было бы важно, если бы ты смог",
+  Regex("(?i)\\bты должна\\b") to "мне было бы важно, если бы ты смогла",
+  Regex("(?i)\\bэто твоя вина\\b") to "мне тяжело из-за того, как сложилась ситуация",
+  Regex("(?i)\\bсам виноват\\b") to "мне важно разобраться, что произошло",
+  Regex("(?i)\\bиз-за тебя\\b") to "из-за того, как сложилась ситуация",
+  Regex("(?i)\\bты меня не слушаешь\\b") to "мне важно почувствовать, что меня услышали",
+  Regex("(?i)\\bтебе плевать\\b") to "я сейчас чувствую недостаток внимания",
+  Regex("(?i)\\bты опять\\b") to "я замечаю, что эта ситуация повторяется, и"
+ )
  fun rewrite(input:String):String{
   var s=input.trim()
-  val rules=listOf(
-   Regex("(?i)\\bты всегда\\b") to "мне часто кажется, что",
-   Regex("(?i)\\bты никогда\\b") to "мне не хватает ситуаций, когда ты",
-   Regex("(?i)\\bуспокойся\\b") to "давай попробуем немного замедлиться",
-   Regex("(?i)\\bзаткнись\\b") to "мне нужна пауза, чтобы спокойно продолжить",
-   Regex("(?i)\\bты должен\\b") to "мне было бы важно, если бы ты смог",
-   Regex("(?i)\\bты должна\\b") to "мне было бы важно, если бы ты смогла",
-   Regex("(?i)\\bэто твоя вина\\b") to "мне тяжело из-за того, как сложилась ситуация",
-   Regex("(?i)\\bсам виноват\\b") to "мне важно разобраться, что произошло"
-  )
-  rules.forEach{(p,r)->s=p.replace(s,r)}
+  replacements.forEach{(pattern,replacement)->s=pattern.replace(s,replacement)}
   s=s.replace(Regex("!{2,}"),"!").replace(Regex("\\?{2,}"),"?")
-  return if(s==input.trim())s else s.replaceFirstChar{it.uppercase()}
+   .replace(Regex("[ \\t]{2,}")," ")
+  return if(s.isBlank()) input.trim() else s.replaceFirstChar{it.uppercase()}
  }
  fun analyze(messages:List<Pair<String,String>>):Report{
-  val text=messages.joinToString(" "){it.second.lowercase()}
-  val patterns=mutableListOf<String>();val needs=mutableListOf<String>();val steps=mutableListOf<String>()
-  val absolute=listOf("всегда","никогда","все","никто").filter{Regex("\\b"+Regex.escape(it)+"\\b").containsMatchIn(text)}
-  val blame=listOf("твоя вина","из-за тебя","ты виноват","ты виновата").filter{text.contains(it)}
-  val harsh=listOf("заткнись","ненавижу","идиот","бесполез").filter{text.contains(it)}
-  if(absolute.isNotEmpty()){patterns.add("Встречаются обобщения: "+absolute.joinToString(", ")+". Они могут звучать так, будто речь идёт обо всех ситуациях сразу.");steps.add("Замените обобщение одним конкретным примером: когда это произошло и что именно было важно.")}
-  if(blame.isNotEmpty()){patterns.add("Есть формулировки с обвинением. Они могут смещать разговор с проблемы на поиск виноватого.");steps.add("Опишите событие, своё переживание и просьбу без оценки другого человека.")}
-  if(harsh.isNotEmpty()){patterns.add("Есть резкие слова, которые могут усиливать напряжение.");steps.add("Можно взять паузу и заранее договориться, когда вы вернётесь к разговору.")}
-  if(text.contains("мне важно")||text.contains("мне нужно")||text.contains("хочу"))needs.add("В сообщениях прямо обозначаются важность, желание или потребность. Уточните, какая конкретная поддержка или действие за этим стоит.")
-  if(listOf("обид","больно","груст","страш").any{text.contains(it)})needs.add("Есть слова о неприятных переживаниях. Может помочь признание чувства без спора о том, «правильно» ли его испытывать.")
-  if(needs.isEmpty())needs.add("По одним сообщениям нельзя надёжно определить потребности. Каждый может завершить фразу: «Сейчас для меня важно…»")
-  if(steps.isEmpty())steps.add("По очереди перескажите, как каждый понял слова другого, и спросите, верно ли вы поняли.")
-  steps.add("Сформулируйте одну небольшую, конкретную просьбу, на которую другой человек может ответить.")
-  val topicRules=listOf("общение" to listOf("разговор","перебива","слуша","сообщен"),"доверие" to listOf("довер","обман","честн"),"быт и обязанности" to listOf("убира","домашн","обязанност","помога"),"время и внимание" to listOf("время","вниман","встреч","опозд"),"личные границы" to listOf("границ","личное","пространств","контрол"),"поддержка" to listOf("поддерж","помощ","рядом","одиноч"))
-  val topics=topicRules.filter{rule->rule.second.any{text.contains(it)}}.map{it.first}
-  val topic=if(topics.isEmpty())"По тексту пока нельзя выделить конкретную тему. Участники могут назвать её своими словами." else "В сообщениях прямо встречаются темы: "+topics.joinToString(", ")+". Это ориентир по словам, а не установленная причина разногласия."
-  val bySpeaker=messages.groupBy{it.first}
-  bySpeaker.forEach{(name,items)->
-   val speakerText=items.joinToString(" "){it.second.lowercase()}
-   val speakerMarkers=mutableListOf<String>()
-   if(listOf("всегда","никогда","никто").any{speakerText.contains(it)})speakerMarkers.add("обобщения")
-   if(listOf("твоя вина","из-за тебя","ты виноват","ты виновата").any{speakerText.contains(it)})speakerMarkers.add("обвинительные формулировки")
-   if(listOf("заткнись","ненавижу","идиот").any{speakerText.contains(it)})speakerMarkers.add("резкие выражения")
-   if(speakerMarkers.isNotEmpty())patterns.add("В сообщениях "+name+" заметны: "+speakerMarkers.joinToString(", ")+". Это характеристика отдельных фраз, не личности участника.")
+  if(messages.isEmpty())return Report("Пока нет сообщений для анализа.","Тема не определена.",emptyList(),listOf("Добавьте реплики участников."),listOf("Начните с описания конкретной ситуации."))
+  val normalized=messages.map{it.first to it.second.lowercase()}
+  val text=normalized.joinToString(" "){it.second}
+  val patterns=mutableListOf<String>()
+  val needs=mutableListOf<String>()
+  val steps=mutableListOf<String>()
+  val markers=listOf(
+   "обобщения" to listOf("всегда","никогда","все","никто","постоянно"),
+   "обвинения" to listOf("твоя вина","из-за тебя","ты виноват","ты виновата","сам виноват"),
+   "резкие выражения" to listOf("заткнись","ненавижу","идиот","бесполез","отстань"),
+   "категоричные выводы о намерениях" to listOf("тебе плевать","ты специально","тебе всё равно")
+  )
+  markers.forEach{(label,words)->
+   val found=words.filter{word->text.contains(word)}
+   if(found.isNotEmpty()){
+    patterns.add("Встречаются маркеры: "+label+" ("+found.distinct().joinToString(", ")+"). Они могут усиливать напряжение, но сами по себе не объясняют намерения человека.")
+    steps.add("Замените маркер «"+label+"» конкретным наблюдением: что произошло, когда это было и как повлияло на вас.")
+   }
   }
-  val summary=when{messages.isEmpty()->"Пока нет сообщений для анализа. Добавьте несколько реплик обоих участников.";patterns.isEmpty()->"Выбранные маркеры обобщений, обвинений и резких выражений не обнаружены. Это не означает, что конфликт отсутствует.";else->"Найдены отдельные языковые маркеры возможного напряжения. Они не объясняют причины конфликта и не показывают, кто прав."}
-  return Report(summary,topic,patterns,needs.distinct(),steps.distinct())
+  val emotionGroups=listOf(
+   "обида или разочарование" to listOf("обид","разочар"),
+   "тревога или страх" to listOf("страш","боюсь","тревож","пережива"),
+   "грусть" to listOf("груст","одинок","печаль"),
+   "злость или раздражение" to listOf("злюсь","злит","раздраж","бесит"),
+   "усталость" to listOf("устал","нет сил","измот")
+  )
+  emotionGroups.filter{(_,words)->words.any{text.contains(it)}}.forEach{(label,_)->
+   needs.add("В тексте есть слова, связанные с переживанием: "+label+". Полезно уточнить, какая поддержка сейчас нужна.")
+  }
+  if(listOf("мне важно","мне нужно","хочу","мне хотелось бы","прошу").any{text.contains(it)}){
+   needs.add("Есть попытка обозначить желание или потребность. Её можно сделать яснее через конкретное действие, которое может выполнить другой участник.")
+  }
+  if(listOf("спасибо","ценю","благодар").any{text.contains(it)}){
+   patterns.add("Есть выражение признательности. Можно сохранить эту часть разговора и назвать, что именно было важно.")
+  }
+  if(patterns.isEmpty())patterns.add("По выбранным словарным маркерам явных обобщений, обвинений или резких выражений не найдено. Это не гарантирует, что разговор проходит легко.")
+  if(needs.isEmpty())needs.add("Потребности нельзя надёжно определить автоматически. Попробуйте уточнить: «Что для меня сейчас важно и почему?»")
+  if(steps.isEmpty())steps.add("По очереди перескажите, как каждый понял слова другого, и спросите, верно ли вы поняли.")
+  steps.add("Сформулируйте одну небольшую просьбу: конкретную, выполнимую и без требования немедленно согласиться.")
+  val topicRules=listOf(
+   "общение и взаимное внимание" to listOf("разговор","перебива","слуша","сообщен","не отвеча"),
+   "доверие и честность" to listOf("довер","обман","честн","скрыва"),
+   "быт и обязанности" to listOf("убира","домашн","обязанност","помога","готов"),
+   "время и совместные планы" to listOf("время","вниман","встреч","опозд","планы"),
+   "личные границы" to listOf("границ","личное","пространств","контрол","свобод"),
+   "поддержка" to listOf("поддерж","помощ","рядом","одиноч")
+  )
+  val topics=topicRules.filter{(_,words)->words.any{text.contains(it)}}.map{it.first}
+  val topic=if(topics.isEmpty())"По словам пока нельзя уверенно выделить тему разногласия. Участники могут назвать её самостоятельно." else "В тексте встречаются темы: "+topics.joinToString(", ")+". Это тематические подсказки, а не установленная причина конфликта."
+  normalized.groupBy{it.first}.forEach{(name,items)->
+   val own=items.joinToString(" "){it.second}
+   val ownLabels=markers.filter{(_,words)->words.any{own.contains(it)}}.map{it.first}
+   if(ownLabels.isNotEmpty())patterns.add("В репликах «"+name+"» встречаются маркеры: "+ownLabels.joinToString(", ")+". Это наблюдение о формулировках, не оценка участника.")
+  }
+  val summary="Проанализировано "+messages.size+" сообщений. Выводы основаны только на словах и словарных признаках; контекст, интонация и намерения участников неизвестны."
+  return Report(summary,topic,patterns.distinct(),needs.distinct(),steps.distinct())
  }
 }
 
