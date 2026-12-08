@@ -41,6 +41,13 @@ internal object LocalRoomServer {
         server = null
     }
 
+    /** Завершает текущую комнату и отзывает приглашение и токены обоих участников. */
+    @Synchronized fun resetRoom() {
+        val ctx = context ?: return
+        ctx.getSharedPreferences("local_room_server", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
+
     fun isRunning() = server?.isClosed == false
 
     private fun localAddress(): String {
@@ -113,6 +120,11 @@ internal object LocalRoomServer {
         val p = prefs()
         if (method == "GET" && path == "/health") return 200 to JSONObject().put("status", "ok").put("mode", "local")
         if (method == "POST" && path == "/api/rooms") {
+            val existingRoom = p.getString("room_id", null)
+            val existingMembers = JSONArray(p.getString("members", "[]"))
+            require(existingRoom.isNullOrBlank() || existingMembers.length() == 0) {
+                "На этом телефоне уже есть активная комната. Сначала отключите её."
+            }
             val name = body.optString("display_name").trim().take(40)
             require(name.isNotBlank()) { "Укажите имя участника." }
             val room = UUID.randomUUID().toString()
