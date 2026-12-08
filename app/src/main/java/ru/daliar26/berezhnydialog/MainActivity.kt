@@ -63,6 +63,11 @@ class MainActivity:ComponentActivity(){
  var editing by remember{mutableStateOf<Msg?>(null)}
  var editText by remember{mutableStateOf("")}
  var clearConfirm by remember{mutableStateOf(false)}
+ var aiReady by remember{mutableStateOf(LocalModelInstaller.isInstalled(ctx))}
+ var aiBusy by remember{mutableStateOf(false)}
+ var aiProgress by remember{mutableStateOf(0)}
+ var aiStatus by remember{mutableStateOf("")}
+ var aiReport by remember{mutableStateOf("")}
  fun save(){persist(ctx,messages)}
  LaunchedEffect(remoteSession?.roomId){
   var active=remoteSession
@@ -94,7 +99,7 @@ class MainActivity:ComponentActivity(){
    }},
    bottomBar={NavigationBar(containerColor=Color.White){
     NavigationBarItem(page==Page.CHAT,{page=Page.CHAT},icon={Text("◌")},label={Text("Диалог")})
-    NavigationBarItem(page==Page.REPORT,{report=Engine.analyze(messages.map{it.author to it.text});page=Page.REPORT},icon={Text("⌁")},label={Text("Итоги")})
+    NavigationBarItem(page==Page.REPORT,{report=RuleEngine.analyze(messages.map{it.author to it.text});page=Page.REPORT},icon={Text("⌁")},label={Text("Итоги")})
     NavigationBarItem(page==Page.SETTINGS,{page=Page.SETTINGS},icon={Text("⚙")},label={Text("Настройки")})
    }}
   ){ pad ->
@@ -156,9 +161,19 @@ class MainActivity:ComponentActivity(){
      OutlinedTextField(draft,{draft=it.take(5000);suggestion=null;prepared=false},Modifier.fillMaxWidth(),placeholder={Text("Что вы хотите сказать?")},minLines=2,maxLines=5)
      Text(draft.length.toString()+"/5000",Modifier.align(Alignment.End),color=muted,fontSize=11.sp)
      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      OutlinedButton(onClick={if(draft.isNotBlank())suggestion=Engine.rewrite(draft)},Modifier.weight(1f)){Text("Смягчить")}
-      OutlinedButton(onClick={if(draft.isNotBlank()){report=Engine.analyze(listOf(speaker to draft));page=Page.REPORT}},Modifier.weight(1f)){Text("Проверить тон")}
+      OutlinedButton(onClick={
+      if(draft.isNotBlank()){
+       if(aiReady)scope.launch{
+        aiBusy=true;aiStatus="Локальная модель готовит вариант…"
+        try{suggestion=LocalAi.rewrite(ctx,draft);aiStatus="Вариант создан на этом телефоне. Проверьте смысл перед отправкой."}
+        catch(e:Exception){suggestion=RuleEngine.rewrite(draft);aiStatus="ИИ временно недоступен: ${e.message?: "ошибка модели"}. Показан запасной вариант."}
+        finally{aiBusy=false}
+       }else{suggestion=RuleEngine.rewrite(draft);aiStatus="Для генеративного варианта загрузите модель в настройках."}
+      }
+     },enabled=!aiBusy,modifier=Modifier.weight(1f)){Text(if(aiBusy)"ИИ работает…" else if(aiReady)"Смягчить с ИИ" else "Смягчить")}
+      OutlinedButton(onClick={if(draft.isNotBlank()){report=RuleEngine.analyze(listOf(speaker to draft));page=Page.REPORT}},Modifier.weight(1f)){Text("Проверить тон")}
      }
+     if(aiStatus.isNotBlank())Text(aiStatus,color=muted,fontSize=11.sp,modifier=Modifier.padding(top=4.dp))
      Text(if(prepared)"Формулировка подтверждена" else "Сначала подготовьте и подтвердите текст",color=muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
      Button(onClick={
       if(draft.isNotBlank()&&prepared){
@@ -169,10 +184,31 @@ class MainActivity:ComponentActivity(){
      },enabled=draft.isNotBlank()&&prepared&&!remoteBusy,modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=8.dp)){Text(if(remoteBusy)"Подождите…" else "Добавить в диалог")}
     }
     Page.REPORT -> {
-     val r=report?:Engine.analyze(messages.map{it.author to it.text})
+     val r=report?:RuleEngine.analyze(messages.map{it.author to it.text})
      LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=16.dp)){
       item{Text("Итоги разговора",fontSize=22.sp,fontWeight=FontWeight.Bold,color=green);Text(messages.size.toString()+" сообщений · обработка на устройстве",color=muted,fontSize=12.sp)}
       item{ReportCard("Общая картина",r.summary)}
+      item{
+       Card(colors=CardDefaults.cardColors(containerColor=Color.White)){
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+         Text("Генеративный ИИ на устройстве",color=green,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+         if(aiReport.isNotBlank())Text(aiReport,color=Color(0xFF26332F),fontSize=14.sp)
+         else Text(if(aiReady)"Модель загружена. Анализ будет выполнен на телефоне." else "Загрузите модель в настройках, чтобы получить генеративный разбор без API и облака.",color=muted,fontSize=13.sp)
+         Button(enabled=aiReady&&!aiBusy&&messages.isNotEmpty(),onClick={
+          scope.launch{
+           aiBusy=true;aiStatus="Выполняется локальный анализ…"
+           try{
+            val transcript=messages.takeLast(20).joinToString("\\n"){ "${it.author}: ${it.text}" }
+            aiReport=LocalAi.analyze(ctx,transcript)
+            aiStatus="Анализ завершён на этом телефоне."
+           }catch(e:Exception){aiStatus="Ошибка локальной модели: ${e.message?: "неизвестная ошибка"}"}
+           finally{aiBusy=false}
+          }
+         },modifier=Modifier.fillMaxWidth()){Text(if(aiBusy)"Анализируем…" else "Проанализировать переписку")}
+         if(aiStatus.isNotBlank())Text(aiStatus,color=muted,fontSize=11.sp)
+        }
+       }
+      }
       item{
        ReportCard("Локальный помощник", "Анализ выполняется прямо на телефоне. Интернет, API-ключ и отправка переписки стороннему сервису не нужны. Помощник отмечает языковые маркеры и предлагает нейтральные шаги; это ориентировочный алгоритмический разбор, не психологическая диагностика и не полноценная языковая модель.")
       }
@@ -216,8 +252,23 @@ class MainActivity:ComponentActivity(){
       OutlinedButton(onClick={RemoteSessionStore.clear(prefs);remoteSession=null;remoteStatus="Удалённая беседа отключена"},modifier=Modifier.fillMaxWidth()){Text("Отключить комнату")}
      }
      Divider()
-     Text("Локальный помощник",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
-     Text("Работает без API-ключа, интернета и оплаты за запросы. Тексты обрабатываются на этом телефоне и не отправляются в OpenAI. Используется набор локальных правил и языковых маркеров; это не генеративная нейросеть.",fontSize=13.sp,color=muted)
+     Text("Локальная ИИ-модель",fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=green)
+     Text("Qwen2 0.5B Instruct · около 647 МБ. Скачивается один раз, затем работает без интернета и API-ключа. Переписка не отправляется во внешние сервисы. Нужны свободное место и достаточно оперативной памяти.",fontSize=13.sp,color=muted)
+     Text(if(aiReady)"Модель загружена и готова к запуску." else "Модель ещё не установлена.",color=if(aiReady)green else muted,fontSize=13.sp)
+     if(!aiReady&&aiBusy)Text("Загрузка модели: $aiProgress%",color=green,fontSize=13.sp)
+     Button(enabled=!aiBusy,onClick={
+      scope.launch{
+       aiBusy=true;aiProgress=0;aiStatus="Подключение к хранилищу модели…"
+       try{
+        LocalModelInstaller.download(ctx){value->aiProgress=value}
+        aiReady=true;aiStatus="Модель загружена. Инициализирую движок…"
+        LocalAi.initialize(ctx)
+        aiStatus="Локальная ИИ-модель готова. После загрузки интернет не нужен."
+       }catch(e:Exception){aiStatus="Не удалось подготовить модель: ${e.message?: "ошибка загрузки"}"}
+       finally{aiBusy=false}
+      }
+     },modifier=Modifier.fillMaxWidth()){Text(if(aiBusy)"Подождите…" else if(aiReady)"Проверить и запустить модель" else "Скачать модель (около 647 МБ)")}
+     if(aiStatus.isNotBlank())Text(aiStatus,color=muted,fontSize=12.sp)
      Divider()
      Text("Без комнаты переписка остаётся только на этом устройстве. При подключении сообщения комнаты синхронизируются между двумя телефонами.",color=muted,fontSize=13.sp)
      OutlinedButton(onClick={
@@ -248,7 +299,7 @@ class MainActivity:ComponentActivity(){
  }}
 }
 
-internal object Engine{
+internal object RuleEngine{
  private val replacements=listOf(
   Regex("(?i)\\bты всегда\\b") to "у меня часто возникает ощущение, что",
   Regex("(?i)\\bты никогда\\b") to "мне не хватает ситуаций, когда ты",
