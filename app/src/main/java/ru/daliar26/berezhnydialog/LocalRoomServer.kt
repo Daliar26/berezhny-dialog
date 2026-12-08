@@ -21,7 +21,7 @@ internal object LocalRoomServer {
     @Volatile private var context: Context? = null
 
     @Synchronized fun start(ctx: Context): String {
-        if (server?.isClosed == false) return "http://\${localAddress()}:$PORT"
+        if (server?.isClosed == false) return "http://${localAddress()}:$PORT"
         val socket = ServerSocket(PORT, 20, java.net.InetAddress.getByName("0.0.0.0"))
         server = socket
         context = ctx.applicationContext
@@ -33,7 +33,7 @@ internal object LocalRoomServer {
                 } catch (_: Exception) { if (!socket.isClosed) stop() }
             }
         }
-        return "http://\${localAddress()}:$PORT"
+        return "http://${localAddress()}:$PORT"
     }
 
     @Synchronized fun stop() {
@@ -207,7 +207,7 @@ internal object LocalRoomServer {
         val bytes = json.toString().toByteArray(Charsets.UTF_8)
         val reason = if (status in 200..299) "OK" else "Error"
         val head = "HTTP/1.1 $status $reason\r\nContent-Type: application/json; charset=utf-8\r\n" +
-            "Content-Length: \${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
+            "Content-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
         socket.getOutputStream().apply { write(head.toByteArray(Charsets.US_ASCII)); write(bytes); flush() }
     }
 }
