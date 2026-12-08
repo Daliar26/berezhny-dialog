@@ -72,6 +72,8 @@ internal object DialogDatabase {
             db.endTransaction()
             helper.close()
         }
+        // Удаляем старую копию, чтобы очищенная история не восстановилась при следующем запуске.
+        context.getSharedPreferences("dialog", Context.MODE_PRIVATE).edit().remove("messages").apply()
     }
 
     private fun migrateLegacyIfNeeded(context: Context, helper: Helper) {
