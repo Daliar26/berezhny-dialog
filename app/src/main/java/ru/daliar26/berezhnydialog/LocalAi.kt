@@ -147,7 +147,7 @@ internal object LocalAi {
                 samplerConfig = SamplerConfig(topK = 20, topP = 0.9, temperature = 0.25)
             )
             engine!!.createConversation(config).use { conversation ->
-                conversation.sendMessage(prompt).text.trim()
+                conversation.sendMessage(prompt).trim()
             }
         }
 
