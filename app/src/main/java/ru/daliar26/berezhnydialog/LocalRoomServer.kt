@@ -109,7 +109,7 @@ internal object LocalRoomServer {
         }
     }
 
-    private fun route(method: String, path: String, token: String, body: JSONObject): Pair<Int, JSONObject> {
+    @Synchronized private fun route(method: String, path: String, token: String, body: JSONObject): Pair<Int, JSONObject> {
         val p = prefs()
         if (method == "GET" && path == "/health") return 200 to JSONObject().put("status", "ok").put("mode", "local")
         if (method == "POST" && path == "/api/rooms") {
