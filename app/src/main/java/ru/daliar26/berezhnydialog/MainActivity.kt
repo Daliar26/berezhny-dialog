@@ -32,7 +32,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private data class Msg(val id:String,val author:String,val text:String,val time:Long,val memberId:String="")
+internal data class Msg(val id:String,val author:String,val text:String,val time:Long,val memberId:String="")
 internal data class Report(val summary:String,val topic:String,val patterns:List<String>,val needs:List<String>,val steps:List<String>)
 private enum class Page { CHAT, REPORT, SETTINGS }
 private val green=Color(0xFF315D50)
